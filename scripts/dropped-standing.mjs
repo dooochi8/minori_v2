@@ -74,9 +74,11 @@ function settledByClause(clause, reader) {
 }
 
 function settledByPassing(statement, reader) {
+  if (ts.isBlock(statement)) return statement.statements.flatMap((each) => settledByPassing(each, reader));
   if (!ts.isIfStatement(statement)) return [];
-  if (leavesBlock(statement.thenStatement)) return settledBy(statement.expression, false, reader);
-  return statement.elseStatement && leavesBlock(statement.elseStatement) ? settledBy(statement.expression, true, reader) : [];
+  const { expression, thenStatement, elseStatement } = statement;
+  if (leavesBlock(thenStatement)) return [...settledBy(expression, false, reader), ...(elseStatement ? settledByPassing(elseStatement, reader) : [])];
+  return elseStatement && leavesBlock(elseStatement) ? [...settledBy(expression, true, reader), ...settledByPassing(thenStatement, reader)] : [];
 }
 
 function settledInside(parent, child, reader) {
@@ -89,15 +91,20 @@ function settledInside(parent, child, reader) {
 }
 
 function passedParts(statement) {
+  if (ts.isBlock(statement)) return statement.statements.flatMap(passedParts);
   if (!ts.isIfStatement(statement)) return [statement];
-  return [statement.expression, ...[statement.thenStatement, statement.elseStatement].filter((branch) => branch !== undefined && !leavesBlock(branch))];
+  const branches = [statement.thenStatement, statement.elseStatement].filter((branch) => branch !== undefined && !leavesBlock(branch));
+  return [statement.expression, ...branches.flatMap(passedParts)];
 }
 
 function beside(parent, child) {
   if (ts.isIfStatement(parent)) return [parent.expression];
   if (ts.isConditionalExpression(parent)) return [parent.condition];
   if (ts.isCaseBlock(parent)) return enteringClauses(child).slice(0, -1);
-  if (isStatementList(parent)) return parent.statements.filter((statement) => statement !== child).flatMap(passedParts);
+  if (isStatementList(parent)) {
+    const at = parent.statements.indexOf(child);
+    return [...parent.statements.slice(0, Math.max(at, 0)).flatMap(passedParts), ...parent.statements.slice(at + 1)];
+  }
   const others = [];
   ts.forEachChild(parent, (node) => { if (node !== child) others.push(node); });
   return others;
@@ -113,9 +120,11 @@ function surroundings(node, reader) {
   return { facts, seen };
 }
 
-const isDeclaredBy = (used, value) => (ts.isVariableDeclaration(used) || ts.isBindingElement(used)) && used.name === value;
+const isDeclaredBy = (used, value) => (ts.isVariableDeclaration(used) && used.name === value) || (ts.isBindingElement(used) && (used.name === value || used.propertyName === value));
 
 const isMemberName = (used, value) => (ts.isPropertyAccessExpression(used) || ts.isPropertyAssignment(used) || ts.isJsxAttribute(used)) && used.name === value;
+
+const isInType = (used) => ts.isTypeQueryNode(used) || ts.isPropertySignature(used);
 
 const isReplaced = (used, value) => isJoinedBy(used, ts.SyntaxKind.EqualsToken) && used.left === value;
 
@@ -123,7 +132,7 @@ const NAMED_VALUES = [ts.isIdentifier, ts.isPropertyAccessExpression, ts.isEleme
 
 function onlyTested(used, value) {
   return isNegation(used) || (ts.isBinaryExpression(used) && COMPARISON_OPERATORS.has(used.operatorToken.kind)) || (isJoinedBy(used, AND) && used.left === value) ||
-    (ts.isIfStatement(used) && used.expression === value) || (ts.isConditionalExpression(used) && used.condition === value);
+    ((ts.isIfStatement(used) || ts.isWhileStatement(used)) && used.expression === value) || (ts.isConditionalExpression(used) && used.condition === value);
 }
 
 function readsField(nodes, key, field) {
@@ -134,7 +143,7 @@ function readsField(nodes, key, field) {
       const value = outermostTransparentWrapper(node);
       const used = value.parent;
       const member = memberName(used);
-      found = member !== null && used.expression === value ? member === field : ![onlyTested, isDeclaredBy, isMemberName, isReplaced].some((ignores) => ignores(used, value));
+      found = member !== null && used.expression === value ? member === field : ![onlyTested, isDeclaredBy, isMemberName, isInType, isReplaced].some((ignores) => ignores(used, value));
     });
   }
   return found;

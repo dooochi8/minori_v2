@@ -235,6 +235,26 @@ export function testedFirst(state: State | null, log: (text: string) => void) {
   if (state) log("ready");
   log(state ? "some" : "none");
   return state?.kind === "error" ? { kind: "unknown" } : null;
+}
+export function watched(read: () => State | null, set: (next: object) => void) {
+  let state = read();
+  while (state) { if (state.kind === "error") set({ kind: "unknown" }); state = null; }
+}
+export function returnedInElse(state: State) {
+  if (state.kind === "loading") return null;
+  else if (state.kind === "ready") return state;
+  return { kind: "unknown" };
+}
+export function onlyNamed(state: State, row: Readonly<{ state: string }>, show: (shown: { state: string }, text: string) => void) {
+  const { state: text } = row;
+  const next: typeof state | { kind: "unknown" } | null = state.kind === "error" ? { kind: "unknown" } : null;
+  show(row as { state: string }, text);
+  return next;
+}
+export function returnedInside(state: State, busy: boolean, log: () => void) {
+  if (busy) { if (state.kind === "ready") return state; log(); }
+  if (state.kind !== "error") return null;
+  return { kind: "unknown" };
 }`,
   droppedInElement: `type State = Readonly<{ kind: "loading" }> | Readonly<{ kind: "error"; reason: "unauthorized" | "failed" }>;
 declare function Card(props: Readonly<{ state: object }>): null;
@@ -276,6 +296,26 @@ export function toldAfter(state: State, set: (next: object) => void, tell: (reas
   if (state.kind !== "error") return;
   set({ kind: "unknown" });
   tell(state.reason);
+}
+export function toldAndLeft(state: State, closed: boolean, set: (next: object) => void, tell: (reason: Reason) => void) {
+  if (state.kind !== "error") return;
+  set({ kind: "unknown" });
+  if (closed) { tell(state.reason); return; }
+  tell("failed");
+}
+export function othersLeft(state: State) {
+  if (state.kind === "loading") return null;
+  else if (state.kind === "error") return null;
+  return { kind: "opened" };
+}
+export function othersLeftInside(state: State) {
+  if (state.kind === "loading") return null;
+  else { if (state.kind === "error") return null; }
+  return { kind: "opened" };
+}
+export function leftInThen(state: State) {
+  if (state.kind !== "loading") { if (state.kind === "error") return null; } else return null;
+  return { kind: "opened" };
 }
 export function everyReason(state: State) {
   switch (state.kind) {
@@ -346,7 +386,7 @@ test("HIRANO-793 の修正前の形（ホームで、機能一覧の同意待ち
 });
 
 test("理由を読まずに別の状態へ変える形を、条件の書き方（?:・&&・||・先に抜ける if・switch・default・?.・添字・引用符つきの kind・null の確認・ループの continue・別の条件との組み合わせ）によらず止める", () => {
-  assert.deepEqual(sampleLabels("droppedStandings"), [3, 4, 5, 8, 14, 20, 23, 24, 27, 29, 30, 33, 38, 42, 43, 44, 47, 51, 54, 59, 64, 67, 70, 75].map((line) => `${line}:dropped-standing:${line === 23 ? "view.state" : "state"}.reason:consent_required:failed:unauthorized`));
+  assert.deepEqual(sampleLabels("droppedStandings"), [3, 4, 5, 8, 14, 20, 23, 24, 27, 29, 30, 33, 38, 42, 43, 44, 47, 51, 54, 59, 64, 67, 70, 75, 79, 84, 88, 95].map((line) => `${line}:dropped-standing:${line === 23 ? "view.state" : "state"}.reason:consent_required:failed:unauthorized`));
   assert.deepEqual(sampleLabels("droppedInElement"), ["3:dropped-standing:state.reason:failed:unauthorized"]);
 });
 
