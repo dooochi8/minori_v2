@@ -11,6 +11,7 @@ register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 installMinDom();
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act, renderRoute, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
+const { withExternalAiConsent } = await import("./helpers/external-ai-consent.mjs");
 const { createElement } = await import("../apps/client/node_modules/react/index.js");
 const { GenerationProgress } = await import("../apps/client/dist/types/app/generation-progress.js");
 const { usePageParams } = await import("../apps/client/dist/types/app/platform/use-page-params.js");
@@ -80,7 +81,7 @@ async function openGeneration(featureId, search, runOverrides, opened = search =
     observe(useGeneration({ organizationId: GARDEN, userId: USER, featureId, gardenStop: null, onGardenStopped: () => {} }));
     return null;
   }
-  const view = await renderSignedInRoute(Screen, `/ai/${featureId}${search}`, organizations(), () => seen.generation?.availability === "available" && seen.generation.state.kind === opened, { respond: server.respond });
+  const view = await renderSignedInRoute(withExternalAiConsent(Screen), `/ai/${featureId}${search}`, organizations(), () => seen.generation?.availability === "available" && seen.generation.state.kind === opened, { respond: server.respond });
   assert.ok(view.ready, JSON.stringify(seen.shown.at(-1)));
   view.router.subscribe(({ location, preventScrollReset }) => { seen.moves.push({ search: location.search, preventScrollReset }); });
   const reach = async (kind) => assert.ok(await waitUntil(() => seen.generation.state.kind === kind), `${kind}: ${JSON.stringify(seen.generation.state)}`);

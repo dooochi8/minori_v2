@@ -5,6 +5,7 @@ import { isReplayRefusal, isRequestRejectionReason, textRefusedRun, type Request
 import { textStateRecovery } from "../acceptance-recovery/text-state.js";
 import type { AcceptanceSteps } from "../acceptance-recovery/use-release.js";
 import type { AiRunRecord } from "../ai-results/model.js";
+import { useExternalAiConsentStanding } from "../consent/external-ai-standing.js";
 import { scheduleAfter, type CancelScheduled } from "../platform/scheduler.js";
 import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.js";
 import { useLatest } from "../platform/use-latest.js";
@@ -59,6 +60,7 @@ const SUSPENSION_COPY: Readonly<Record<TextSuspensionRejection["cause"], { reado
   search_cost_stopped: { reason: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, retry: "使えるようになってから、もう一度生成してください。" },
 };
 const GARDEN_STOP_CAUSES: readonly TextAcceptanceRejection[] = ["ai_key_unavailable", "search_cost_stopped"];
+const EXTERNAL_AI_CONSENT_CAUSES: readonly TextAcceptanceRejection[] = ["external_ai_consent_required"];
 export function textSuspensionMessage(rejection: TextSuspensionRejection): string {
   const { reason, retry } = SUSPENSION_COPY[rejection.cause];
   return `${reason}入力と編集内容は保持しています。${rejection.retry === "explicit" ? retry : "送信情報を消去できないため、再送を止めています。"}`;
@@ -150,6 +152,7 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
   const unauthorized = useLatest(options.onUnauthorized);
   const runError = useLatest(options.onRunError);
   const gardenStopped = useLatest(options.onGardenStopped);
+  const externalAiConsent = useExternalAiConsentStanding();
   const state: TextRunState<F> = record.selection === selection ? record.value : { kind: "loading", justAccepted: selection.confirmed, ...(selection.target === null ? {} : { target: selection.target }) };
 
   const apply = useCallback((selected: Selection, value: TextRunState<F>) => {
@@ -227,11 +230,19 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
     else observe(selected, justAccepted);
   }
 
-  useKeyedLayoutSubscription(String(options.gardenStop), () => {
+  function clearSettledRejection(causes: readonly TextAcceptanceRejection[]) {
     const { selection: selected, value } = latest.current;
-    if (options.gardenStop !== null || !("submission" in value) || value.submission?.kind !== "suspended_rejected" || !GARDEN_STOP_CAUSES.includes(value.submission.cause)) return;
+    if (!("submission" in value) || value.submission?.kind !== "suspended_rejected" || value.submission.retry !== "explicit" || !causes.includes(value.submission.cause)) return;
     const { submission: _resolved, ...rest } = value;
     apply(selected, rest);
+  }
+
+  useKeyedLayoutSubscription(String(options.gardenStop), () => {
+    if (options.gardenStop === null) clearSettledRejection(GARDEN_STOP_CAUSES);
+  });
+
+  useKeyedLayoutSubscription(externalAiConsent, () => {
+    if (externalAiConsent === "granted") clearSettledRejection(EXTERNAL_AI_CONSENT_CAUSES);
   });
 
   const retryObservation = useCallback(() => {

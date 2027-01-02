@@ -268,7 +268,7 @@ test("機能一覧が同意待ちなら、ホームは生成できると出さ�
   const home = homeAiStatus([{ id: "nurie", name: "ぬりえ", href: "/ai/nurie" }], { kind: "consent_required" }, garden);
   assert.notEqual(home.apps[0].readiness, "generatable");
   assert.equal(home.notice.title, "利用規約とプライバシーポリシーへの同意が必要です", "Session の確かめ直しが終わるまでも、状態を確認できないではなく同意が必要と出す");
-  const availability = imageAvailability({ kind: "consent_required" }, false, "nurie");
+  const availability = imageAvailability({ features: { kind: "consent_required" }, retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" });
   assert.equal(availability, "consent_required");
   const situation = imageGenerationSituation({ state: { kind: "idle" }, sourceRunId: null, availability });
   assert.equal(situation, "consent_required");
@@ -278,7 +278,7 @@ test("機能一覧が同意待ちなら、ホームは生成できると出さ�
     assert.match(imageGenerationGuide(feature, situation).note, RELOAD_GUIDE);
     assert.doesNotMatch(imageGenerationGuide(feature, situation).button, /準備中/u);
   }
-  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie"), "error", "ほかの失敗は今までどおり再確認を促す");
+  assert.equal(imageAvailability({ features: { kind: "failed" }, retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" }), "error", "ほかの失敗は今までどおり再確認を促す");
 });
 
 function consentGateShown(container) {

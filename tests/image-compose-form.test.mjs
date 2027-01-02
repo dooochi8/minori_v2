@@ -5,10 +5,10 @@ import { CONSENT_REQUIRED_CODE } from "../packages/contracts/dist/index.js";
 import { GARDEN, USER, json } from "./helpers/text-app-server.mjs";
 
 const { act, button, byId, findAll, open, passInputCheck, press, submitForm, submitFormTwiceBeforeRender, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { FAILED_RUN, note, sendButton } = await import("./helpers/image-compose-screen.mjs");
 const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
 const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
 
-const FAILED_RUN = { status: "failed", outcome: { kind: "failed", code: "PROVIDER_FAILED" }, artifact_ids: [], result: null, updated_at: "2026-12-30T00:00:00.000Z", input: null };
 const SCREENS = [
   {
     Screen: Nurie, featureId: "nurie", name: "ぬりえ", generated: {},
@@ -28,8 +28,6 @@ const SCREENS = [
 
 const runId = `?runId=run-9&organizationId=${GARDEN}`;
 const posts = ({ server }) => server.requests.map(({ path, body }) => ({ path, body }));
-const sendButton = ({ container }, { featureId }) => findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("aria-describedby") === `${featureId}-generation-note`)[0];
-const note = ({ container }, { featureId }) => byId(container, `${featureId}-generation-note`).textContent;
 const assertHistoryGuide = (view, app) => {
   assert.equal(note(view, app), "生成を受け付けたか確認できません。もう一度送る前に、「AI結果の履歴を開く」から、今回の生成が履歴に残っていないか確認してください。履歴へ移ると、入力した内容は消えます。");
   assert.match(resultPanel(view).textContent, /もう一度送る前に、AI結果の履歴で、今回の生成が残っていないか確認してください。/u);
