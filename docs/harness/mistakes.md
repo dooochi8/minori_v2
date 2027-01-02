@@ -744,6 +744,8 @@
 | 2027-01-02 | HIRANO-944 | skipped-row-unchecked | 知らない値の行を、持ち主と ID を確かめる前に除いたため、ほかの園・ほかの人の行が混ざった応答を受け入れ、続きの読み込みで同じ行を2回数えた（Opus のレビュー）。除く行も持ち主と ID を求める `skipPageRowsWithUnknownIds` を通し、件数ではなく除いた ID を持つ形にした。どちらも `tests/newer-release-screens.test.mjs` で落ちる | 記録 |
 | 2027-01-02 | HIRANO-944 | unknown-read-as-known | 知らない値を読み飛ばす直しの初版が、利用状況の知らない記録の状態を明細の有無から決めつけ、AI のキーの変更の返事が知らない状態でも「登録しました」と出し、運営の一覧では全部の行を除いた区域に「ありません」と出した（Opus のレビュー2本）。知らない状態を型の値 `"unknown"` と除いた件数で持ち、画面の文を分けた。画面の試験 `tests/newer-release-screens.test.mjs`・`tests/newer-release-ops.test.mjs`・`tests/ai-key-settings.test.mjs` で落ちる | 記録 |
 | 2027-01-02 | HIRANO-944 | reason-written-not-checked | 応答の扱いの表に、生成の途中経過（SSE）の知らない値は「取り直しで確かめる」と書いたが、実装は見えていた実行をエラーに変えていた（Opus の確認のレビュー、フックで再現）。取り直して見えている実行を残す形に直し、`tests/ai-run-detail-hook.test.mjs` で落ちるようにした | 記録 |
+| 2027-01-02 | HIRANO-987 | duplicated-ast-helpers | 開発サーバーの試験に、画面側の vite を読み込む処理を `tests/branch-coverage.test.mjs` から写した（thermos の保守性のレビュー）。`tests/helpers/client-vite.mjs` の `loadClientVite` に1つにした | ルール化待ち HIRANO-945 |
+| 2027-01-02 | HIRANO-987 | misleading-name | 開発サーバーの試験の代役の API が、接続を保つ応答を返さないと試験が成り立たないのに、名前が `startApi` で前提が分からなかった（thermos の保守性のレビュー）。`startKeepAliveApi` にした | 文章のみ: 名前が前提まで表すかは、読んで判断するしかない |
 
 ## 集計できていない範囲
 
