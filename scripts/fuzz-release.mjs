@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { parseFingerprint, parseKnownFailures } from "../apps/api/tests/helpers/fuzz-core.mjs";
 import { requireInput } from "./cli-input.mjs";
 import { globToRegExp } from "./harness-check.mjs";
+import { recordOf } from "./json-shape.mjs";
 import { DECREASE_TRAILER, parseDecreases } from "./test-floor.mjs";
 import { isNonBlankText } from "./text-value.mjs";
 
@@ -347,7 +348,7 @@ function weakenCommand(args, { log, error, cwd }) {
 
 const COMMANDS = Object.freeze({ triage: triageCommand, weaken: weakenCommand });
 
-export function run(argv, { log = console.log, error = console.error, readRun = (file) => requireInput("反例と検索結果の JSON", file, { kind: "json" }), cwd = process.cwd() } = {}) {
+export function run(argv, { log = console.log, error = console.error, readRun = (file) => requireInput("反例と検索結果の JSON", file, { kind: "json", parse: recordOf("origin と findings を持つ表") }), cwd = process.cwd() } = {}) {
   const [command, ...rest] = argv;
   if (!Object.hasOwn(COMMANDS, command)) {
     error(USAGE);

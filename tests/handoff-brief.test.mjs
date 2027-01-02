@@ -147,3 +147,20 @@ test("paths が文字列の配列でなければ、落ちずに ✖ で指摘す
   const nested = validate({ ...example, parallelWith: { issue: "HIRANO-516", paths: "docs/github.md" } }, files);
   assert.ok(nested.some((problem) => problem.startsWith("parallelWith: issue と paths")));
 });
+
+test("項目の形が違えば、依頼文を出さずに項目名つきで指摘する", () => {
+  const wrong = {
+    issue: [["HIRANO-1"], 512, null],
+    serial: ["yes", 1, null],
+    pr: [null, [], "stacked", { strategy: "other", base: "codex/issue-511-base" }, { strategy: "stacked", base: ["x"] }, { strategy: "stacked", base: "" }, { strategy: "stacked", base: "x\n- 偽の注意" }],
+    parallelWith: [null, [null], "HIRANO-5", { issue: 5, paths: ["a"] }, { issue: ["HIRANO-5"], paths: ["a"] }, { issue: "#5", paths: ["a"] }, { issue: "HIRANO-5", paths: [""] }, { issue: "HIRANO-5", paths: ["a\n- 偽の注意"] }],
+  };
+  for (const [key, values] of Object.entries(wrong)) {
+    for (const value of values) {
+      const { code, out, err } = runWith({ ...example, [key]: value });
+      assert.equal(code, 1, `${key}: ${JSON.stringify(value)}`);
+      assert.equal(out, "");
+      assert.ok(err.some((line) => line.startsWith(`✖ ${key}: `)), `${key}: ${JSON.stringify(value)}\n${err.join("\n")}`);
+    }
+  }
+});

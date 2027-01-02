@@ -2,10 +2,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { optionalInput } from "./cli-input.mjs";
 import { APP_STORE_ACCEPTED_PIXELS, APP_STORE_MAX_SCREENSHOTS, checkAppStoreScreenshot } from "./app-store-screenshot-rules.mjs";
 import { exitWithoutAbandonedScenarios } from "./drive-rejections.mjs";
-import { cleanup, launch, newRunId, repositoryRoot, runScenario, seedUser } from "./verify-app.mjs";
+import { cleanup, launch, newRunId, readScenarioResult, repositoryRoot, runScenario, seedUser } from "./verify-app.mjs";
 
 export const OUTPUT_DIRECTORY = ".artifacts/app-store-screenshots";
 export const SCENARIO = "app-store-screenshots";
@@ -84,7 +83,7 @@ async function captureDevice(runId, device) {
   return screenshotRows({
     device,
     status,
-    result: optionalInput("シナリオの証跡", path.join(directory, "result.json"), { kind: "json" }),
+    result: readScenarioResult("シナリオの証跡", directory),
     summary: path.relative(repositoryRoot, path.join(directory, "summary.md")),
     readScreenshot: (name) => readFile(path.join(directory, name)),
   });

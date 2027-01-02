@@ -977,7 +977,16 @@ test("--evidence の result.json が JSON として読めても結果の形で�
   t.after(() => rm(directory, { recursive: true, force: true }));
   for (const name of ["good", "bad"]) await mkdir(path.join(directory, name));
   await writeFile(path.join(directory, "good/result.json"), '{"scenario":"good","status":"passed","durationMs":1,"steps":[]}');
-  for (const content of ["null", "{}", "[]", '{"scenario":"bad","status":"passed"}', '{"scenario":"bad","status":"passed","steps":[]}']) {
+  for (const content of ["null", "{}", "[]", '{"scenario":"bad","status":"passed"}', '{"scenario":"bad","status":"passed","steps":[]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[null]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":["home"]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[{"name":"home"}]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[{"name":1,"screenshot":"01.png"}]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[{"name":"home","screenshot":"01.png","axe":{}}]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[{"name":"home","screenshot":"01.png","axe":{"counts":{}}}]}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[],"axe":true}',
+    '{"scenario":"bad","status":"passed","durationMs":1,"steps":[],"axe":{}}',
+  ]) {
     await writeFile(path.join(directory, "bad/result.json"), content);
     for (const command of ["axe", "durations"]) {
       const result = spawnSync(process.execPath, [path.join(repositoryRoot, "scripts/verify-app.mjs"), command, "--evidence", directory], { encoding: "utf8" });

@@ -8,7 +8,7 @@ const UTIL_MODULES = new Set(["util", "node:util"]);
 const LOOKUPS = new Set(["includes", "indexOf", "lastIndexOf", "has", "get"]);
 const PYTHON_CLI = /\bsys\.argv\b|^\s*(?:import|from)\s[^\n]*\bargparse\b/mu;
 
-const nameOfProperty = ({ name }) => (name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : null);
+export const nameOfProperty = ({ name }) => (name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : null);
 const isCallTo = (node, text) => ts.isCallExpression(node) && node.arguments.length === 1 && node.expression.getText() === text;
 
 function scriptOf(fileName, sourceText) {
@@ -16,7 +16,7 @@ function scriptOf(fileName, sourceText) {
   return { source, checker: singleFileChecker(source) };
 }
 
-function resolved(node, checker) {
+export function resolved(node, checker) {
   const seen = new Set();
   let current = withoutTransparentWrappers(node);
   while (current !== undefined && !seen.has(current)) {

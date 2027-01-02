@@ -27,9 +27,12 @@ const unreadable = (file, reason) => ({ status: "unreadable", path: file, reason
 
 export const unreadableInput = (label, file, reason) => new CliInputError(label, unreadable(file, reason));
 
-function optionsOf({ kind = "text", parse = (value) => value, maxBytes = DEFAULT_MAX_BYTES } = {}) {
+const asRead = (value) => value;
+
+function optionsOf({ kind = "text", parse, maxBytes = DEFAULT_MAX_BYTES } = {}) {
   if (!INPUT_KINDS.includes(kind)) throw new TypeError(`kind は ${INPUT_KINDS.join("・")} のどれか: ${kind}`);
-  return { kind, parse, maxBytes };
+  if (kind === "json" && typeof parse !== "function") throw new TypeError("kind が json のときは、形を確かめて違えば理由を投げる parse を渡す");
+  return { kind, parse: parse ?? asRead, maxBytes };
 }
 
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
