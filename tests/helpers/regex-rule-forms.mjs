@@ -254,7 +254,6 @@ Object.assign(REGEX_RULE_FORMS, {
     },
   },
   "history-link-without-garden": {
-    lineLimit: LINE_LIMIT,
     family: "文字列",
     bad: {
       属性: `<Link to="/runs">`,
@@ -266,6 +265,10 @@ Object.assign(REGEX_RULE_FORMS, {
       a_要素: `<a href="/runs">`,
       createElement: `createElement(Link, { to: "/runs" })`,
       引用符つきのキー: `createElement("a", { "href": "/runs" })`,
+      条件つき: `<Link to={known ? "/runs" : path}>`,
+      行き先のオブジェクト: `<Link to={{ pathname: "/runs" }}>`,
+      定数: `const HISTORY = "/runs";`,
+      別の名前の属性: `<RunDetailHeading historyPath="/runs" />`,
     },
   },
   "secret-literal": {

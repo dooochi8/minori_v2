@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GARDEN, json, organizations } from "./helpers/text-app-server.mjs";
+import { GARDEN, USER, json, organizations } from "./helpers/text-app-server.mjs";
 
 const { button, findAll, gardenSelect, messages, open, press, renderSignedInRoute, type, waitUntil, window } = await import("./helpers/text-compose-screen.mjs");
 const { ALL_APPS } = await import("./helpers/all-app-screens.mjs");
@@ -15,6 +15,7 @@ window.Element.prototype.getBoundingClientRect = () => NO_BOX;
 globalThis.getComputedStyle = window.getComputedStyle;
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 
+const UPDATED = "2026-12-29T00:00:00.000Z";
 const IMAGE_RESULT = { reference: "artifact-run-1", kind: "image", file_id: "file-1", content_type: "image/png", width: 1024, height: 1024, byte_length: 512 };
 const GENERATED_GARDEN = "garden-2";
 const GARDENS = [GARDEN, GENERATED_GARDEN];
@@ -40,7 +41,7 @@ for (const app of Object.values(ALL_APPS)) {
     test(`${app.featureId}：選んでいる園と違う園の実行のURLを開き、${ending}とき、履歴へのリンクはどれも実行の園を開く`, async () => {
       let asked = 0;
       const prepare = (server) => {
-        server.runOverrides = { organization_id: GENERATED_GARDEN, ...(isImage(app) ? { result: IMAGE_RESULT, updated_at: "2026-12-29T00:00:00.000Z", input: null } : {}) };
+        server.runOverrides = { organization_id: GENERATED_GARDEN, ...(isImage(app) ? { result: IMAGE_RESULT, updated_at: UPDATED, input: null } : {}) };
         server.intercept = ({ method, path }) => {
           if (method !== "GET" || !path.startsWith("/ai-runs/")) return undefined;
           asked += 1;
@@ -64,7 +65,7 @@ test("所属が1園だけでも、ナビの履歴のリンクはその園を指�
   } finally { view.unmount(); }
 });
 
-async function openRoute(Screen, url, { ids = GARDENS, ready, path, answerGardens } = {}) {
+async function openRoute(Screen, url, { ids = GARDENS, ready, path, answerGardens, run } = {}) {
   window.sessionStorage.clear();
   const asked = [];
   const exported = [];
@@ -72,6 +73,7 @@ async function openRoute(Screen, url, { ids = GARDENS, ready, path, answerGarden
     const { pathname, searchParams } = new URL(requested, "http://screen.invalid");
     if (pathname === "/api/v1/organizations" && answerGardens !== undefined) return answerGardens();
     if (pathname === "/api/v1/exports") exported.push(JSON.parse(init.body).organization_id);
+    if (pathname.startsWith("/api/v1/ai-runs/") && run !== undefined) return json(run);
     if (pathname.startsWith("/api/v1/ai-runs/")) return json({ code: "NOT_FOUND", message: "見つかりません。" }, 404);
     const organizationId = /^\/api\/v1\/organizations\/([^/]+)\/ai-runs$/u.exec(pathname)?.[1] ?? searchParams.get("organization_id");
     if (organizationId === undefined || organizationId === null || !pathname.endsWith("/ai-runs")) return undefined;
@@ -166,3 +168,15 @@ for (const [name, search, ids, garden] of [
     } finally { view.unmount(); }
   });
 }
+
+test("結果を開けた詳細でも、ナビと「AI結果の一覧へ戻る」は結果の園の履歴を開く", async () => {
+  const run = {
+    run_id: "run-1", organization_id: GENERATED_GARDEN, user_id: USER, feature_id: "nurie", status: "succeeded", settlement_status: "settled",
+    outcome: { kind: "completed", code: null }, artifact_ids: ["artifact-run-1"], result: IMAGE_RESULT, updated_at: UPDATED, input: null,
+  };
+  const opened = (container) => findAll(container, (node) => node.tagName === "H1" && node.textContent === "ぬりえ").length === 1;
+  const view = await openRoute(Run, `/runs/run-1?organizationId=${GENERATED_GARDEN}`, { run, path: "/runs/:runId", ready: opened });
+  try {
+    assert.deepEqual(historyLinks(view.container), Array(NAVIGATIONS + 1).fill(HISTORY_OF_GENERATED));
+  } finally { view.unmount(); }
+});
