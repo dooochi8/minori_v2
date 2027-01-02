@@ -1,4 +1,5 @@
 import { hasExactKeys, isOneOf, isRecord } from "./record.js";
+import { holdsUnknownId } from "./wire.js";
 
 export const CLIENT_ERROR_SOURCES = ["render", "window_error", "unhandled_rejection"] as const;
 export type ClientErrorSource = (typeof CLIENT_ERROR_SOURCES)[number];
@@ -87,6 +88,14 @@ export function isClientErrorScreen(value: unknown): value is ClientErrorScreen 
 
 export function isClientErrorKind(value: unknown): value is ClientErrorKind {
   return isOneOf(CLIENT_ERROR_KINDS, value);
+}
+
+export function hasUnknownClientErrorId(value: unknown): boolean {
+  return holdsUnknownId(value, {
+    source: (source) => isOneOf(CLIENT_ERROR_SOURCES, source),
+    kind: isClientErrorKind,
+    screen: isClientErrorScreen,
+  });
 }
 
 export function isClientErrorReport(value: unknown): value is ClientErrorReport {

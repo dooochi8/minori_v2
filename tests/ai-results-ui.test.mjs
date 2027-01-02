@@ -25,7 +25,7 @@ test("AI結果は本人の履歴を主導線にし、手入力Run IDを要求し
 test("Result本文は確定GETを正本にし、SSE本文やStorageへ保存しない", () => {
   assert.match(hooks, /observeAiRunEvents/u);
   assert.match(hooks, /fetchAiRun\(/u);
-  assert.match(model, /candidate\.runId === expectedRunId/u);
+  assert.match(model, /runId === expectedRunId/u);
   assert.doesNotMatch(model, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
   assert.doesNotMatch(hooks, /localStorage|sessionStorage|webStorage\(|indexedDB/u);
   assert.match(components, /content=\{result\.content\}/u);

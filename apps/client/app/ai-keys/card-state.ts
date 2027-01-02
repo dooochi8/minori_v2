@@ -1,17 +1,17 @@
-import type { ManagedAiKey, ManagedAiKeySettings } from "@minori/contracts";
+import type { ShownAiKey, ShownAiKeySettings } from "@minori/contracts";
 
 export interface AiKeyCardState {
   readonly attempt: number;
   readonly loading: boolean;
   readonly loadFailed: boolean;
-  readonly settings: ManagedAiKeySettings | null;
+  readonly settings: ShownAiKeySettings | null;
 }
 
 export type AiKeyCardEvent =
   | Readonly<{ type: "reload" }>
-  | Readonly<{ type: "loaded"; settings: ManagedAiKeySettings }>
+  | Readonly<{ type: "loaded"; settings: ShownAiKeySettings }>
   | Readonly<{ type: "load_failed" }>
-  | Readonly<{ type: "key_changed"; key: ManagedAiKey }>;
+  | Readonly<{ type: "key_changed"; key: ShownAiKey }>;
 
 export const INITIAL_AI_KEY_CARD: AiKeyCardState = { attempt: 0, loading: true, loadFailed: false, settings: null };
 

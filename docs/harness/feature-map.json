@@ -38,7 +38,8 @@
         "apps/client/app/maintenance/maintenance-screen.tsx",
         "apps/client/app/nav-icon.tsx",
         "apps/client/app/phrase-text.tsx",
-        "apps/client/app/screen-transition.tsx"
+        "apps/client/app/screen-transition.tsx",
+        "apps/client/app/skipped-rows-note.tsx"
       ],
       "ui": {
         "headings": [
@@ -260,6 +261,7 @@
       "ui": {
         "headings": [
           "この園では今月まだ AI App が使われていません",
+          "この画面では、今月の記録を表示できません",
           "原価",
           "今月の利用額と、止める額",
           "年 月の記録",
@@ -360,6 +362,7 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/route-fallback.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/text-result/components.tsx"
       ],
       "ui": {
@@ -1670,6 +1673,7 @@
         "apps/client/app/passing-status.tsx",
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1789,6 +1793,7 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -1842,6 +1847,7 @@
         "apps/client/app/phrase-text.tsx",
         "apps/client/app/screen-transition.tsx",
         "apps/client/app/shared-artifacts/components.tsx",
+        "apps/client/app/skipped-rows-note.tsx",
         "apps/client/app/support-access/grant-form.tsx",
         "apps/client/app/support-access/panel.tsx",
         "apps/client/app/text-result/components.tsx"
@@ -3562,6 +3568,23 @@
           "共有snapshot",
           "再読込前の未保存の編集"
         ],
+        "links": []
+      }
+    },
+    {
+      "module": "apps/client/app/skipped-rows-note.tsx",
+      "usedBy": [
+        "home",
+        "ops",
+        "runs",
+        "shared",
+        "shared-artifact"
+      ],
+      "ui": {
+        "headings": [],
+        "buttons": [],
+        "labels": [],
+        "ariaLabels": [],
         "links": []
       }
     },

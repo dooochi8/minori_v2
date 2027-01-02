@@ -29,6 +29,7 @@ import {
   type AiRunHistoryEntryChange,
   type AiRunHistoryEntryUpdateResult,
 } from "./history-entry";
+import { appendPage } from "../paged-rows.js";
 import { apiFetch } from "../platform/api-fetch.js";
 import { notifyEntryUpdateSession, notifySession, type SessionCallbacks } from "./session-notice.js";
 
@@ -134,15 +135,10 @@ export function useAiRunHistory(options: HistoryOptions) {
         if (result.kind === "ready") {
           const latest = read(key);
           if (latest?.kind !== "ready") return;
-          const existingIds = new Set(latest.page.items.map((item) => item.runId));
-          const appended = result.page.items.filter((item) => !existingIds.has(item.runId));
           publish(key, {
             kind: "ready",
             loadingMore: false,
-            page: {
-              ...result.page,
-              items: [...latest.page.items, ...appended],
-            },
+            page: { ...result.page, ...appendPage(latest.page, result.page, (item) => item.runId) },
           });
         } else {
           notifySession(session.current, result.kind, "history");
@@ -259,6 +255,7 @@ export function useAiRunDetail(options: DetailOptions) {
       switch (observed.kind) {
         case "terminal":
         case "exhausted":
+        case "invalid":
         case "aborted": {
           const synced = await reSync(observed.kind === "terminal" ? "terminal" : "gave_up");
           if (typeof synced === "string") notifySession(session.current, synced, "detail");
@@ -272,7 +269,6 @@ export function useAiRunDetail(options: DetailOptions) {
         case "forbidden":
         case "not_found":
         case "identity_mismatch":
-        case "invalid":
           notifySession(session.current, observed.kind, "detail");
           publish(key, { kind: "error", reason: observed.kind });
       }

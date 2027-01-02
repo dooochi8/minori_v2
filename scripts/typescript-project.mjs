@@ -26,3 +26,7 @@ export function createProjectProgram(root, project, virtualFiles = new Map()) {
   const { tsBuildInfoFile: _buildInfo, ...options } = { ...parsed.options, noEmit: true, composite: false, declaration: false, declarationMap: false, sourceMap: false, incremental: false };
   return ts.createProgram({ rootNames: [...parsed.fileNames, ...extra], options, projectReferences: parsed.projectReferences, host: compilerHost(options, virtualFiles) });
 }
+
+export function repositoryPathOf(root) {
+  return (source) => path.relative(root, source.fileName).split(path.sep).join("/");
+}

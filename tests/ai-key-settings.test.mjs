@@ -14,7 +14,7 @@ const { AI_APPS } = await import("../apps/client/dist/types/app/app-shell-model.
 const { default: Settings } = await import("../apps/client/dist/types/app/routes/settings.js");
 const { aiKeyFailureField, aiKeyFailureKeepsEnteredKey, aiKeyFailureNeedsReload, deleteAiKey, fetchAiKeySettings, recheckAiKey, registerAiKey } = await import("../apps/client/dist/types/app/ai-keys/model.js");
 const { INITIAL_AI_KEY_CARD, reduceAiKeyCard } = await import("../apps/client/dist/types/app/ai-keys/card-state.js");
-const { AI_KEY_FAILURE_MESSAGES, AI_KEY_PLACE_COPY, aiKeyFailureNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
+const { AI_KEY_FAILURE_MESSAGES, AI_KEY_PLACE_COPY, aiKeyFailureNote, aiKeyUnknownStatusNote } = await import("../apps/client/dist/types/app/ai-keys/copy.js");
 
 const ORGANIZATION = "garden-1";
 const KEYS_PATH = `/api/v1/organizations/${ORGANIZATION}/ai-keys`;
@@ -650,4 +650,67 @@ test("押したボタンへフォーカスが移らないブラウザでも、�
   } finally {
     card.unmount();
   }
+});
+
+const FROM_A_NEWER_RELEASE = "value-from-a-newer-release";
+
+test("知らない状態のキーは「表示できません」と出して操作を出さず、もう一方の事業者はそのまま使える", async () => {
+  const unknown = { ...registered("anthropic", { status: FROM_A_NEWER_RELEASE }), added_later: true };
+  for (const registrationOpen of [true, false]) {
+    const card = await openCard({ settings: settingsWith({ registration_open: registrationOpen, providers: [unknown, registrationOpen ? registered("google") : unregistered("google")] }) });
+    try {
+      assert.match(card.row("Claude").textContent, /表示できません.*この画面では、キーの状態を表示できません。ページを読み込み直すと、表示できることがあります。/u);
+      assert.deepEqual(findAll(card.row("Claude"), (node) => node.tagName === "BUTTON"), []);
+      assert.ok(!card.container.textContent.includes(FROM_A_NEWER_RELEASE));
+      if (registrationOpen) assert.ok(button(card.row("Gemini"), "確かめ直す"));
+      else assert.ok(!card.container.textContent.includes("登録済みのキーの削除だけができます。"), "登録済みかどうかは分からない");
+    } finally {
+      card.unmount();
+    }
+  }
+});
+
+test("知らない失敗の理由は決めつけず、日時と操作を残す", async () => {
+  const failing = registered("anthropic", { status: "needs_check", last_failure: { kind: FROM_A_NEWER_RELEASE, at: "2026-12-28T00:30:00.000Z" } });
+  const card = await openCard({ settings: settingsWith({ providers: [failing, unregistered("google")] }) });
+  try {
+    assert.match(card.row("Claude").textContent, /要確認.*9:30の失敗この画面では、失敗の理由を表示できません。ページを読み込み直すと、表示できることがあります。/u);
+    assert.ok(button(card.row("Claude"), "確かめ直す"));
+    assert.ok(button(card.row("Claude"), "差し替える"));
+  } finally {
+    card.unmount();
+  }
+});
+
+test("変更の返事が知らない状態なら、できたと言わず、変更できたか分からないと伝えて取り直す", async () => {
+  const cases = [
+    { start: unregistered("anthropic"), open: "Claudeのキーを登録する", enter: (card) => { card.field("Claude", "-value").value = ENTERED_KEY; }, answer: registered("anthropic", { status: FROM_A_NEWER_RELEASE }) },
+    { start: registered("anthropic"), open: "削除する", enter: () => undefined, answer: { provider: "anthropic", status: FROM_A_NEWER_RELEASE } },
+  ];
+  for (const { start, open, enter, answer } of cases) {
+    const reads = [];
+    const card = await openCard({
+      settings: settingsWith({ providers: [start, unregistered("google")] }), change: () => Response.json(answer),
+      observe: (url) => { if (url.endsWith("/ai-keys")) reads.push(url); },
+    });
+    try {
+      await card.click("Claude", open);
+      enter(card);
+      card.field("Claude", "-password").value = PASSWORD;
+      const before = reads.length;
+      await card.submit("Claude");
+      assert.ok(await waitUntil(() => card.row("Claude").textContent.includes(AI_KEY_FAILURE_MESSAGES.OUTCOME_UNKNOWN)), open);
+      assert.ok(await waitUntil(() => reads.length === before + 1), `${open}: いまの状態を取り直す`);
+      assert.doesNotMatch(card.container.textContent, /登録しました|削除しました/u);
+      assert.ok(!card.container.textContent.includes(FROM_A_NEWER_RELEASE));
+    } finally {
+      card.unmount();
+    }
+  }
+});
+
+test("古い画面への案内は、設定を開いた場所（アプリかブラウザ）に合わせる", () => {
+  assert.match(aiKeyUnknownStatusNote("app"), /アプリを新しくすると/u);
+  assert.match(aiKeyUnknownStatusNote("web"), /ページを読み込み直すと/u);
+  assert.match(aiKeyFailureNote("unknown", "needs_check", "app"), /アプリを新しくすると/u);
 });

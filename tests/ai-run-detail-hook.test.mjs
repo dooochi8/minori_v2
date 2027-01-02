@@ -234,6 +234,27 @@ test("再接続が尽きた後の確認の GET が通信の失敗でも、表示
   }
 });
 
+test("途中経過に知らない状態か種類が来たら、実行をエラーに変えず、1回だけ取り直して示す", async () => {
+  for (const unknown of [{ status: "value-from-a-newer-release" }, { type: "value-from-a-newer-release" }]) {
+    for (const [latest, expected] of [[() => runBody("running"), { status: "running", observing: false }], [succeededBody, { status: "succeeded", observing: false }]]) {
+      const server = stubFetch({
+        run: (call) => call === 1 ? runBody("running") : latest(),
+        events: () => sse([{ sequence: 1, type: "progress", status: "running", ...unknown }]),
+      });
+      const view = await mountDetail();
+      try {
+        const ended = await waitUntil(view, (state) => state.kind !== "loading" && !(state.kind === "ready" && state.observing));
+        assert.equal(ended.kind, "ready", JSON.stringify(ended));
+        assert.deepEqual({ status: ended.run.status, observing: ended.observing }, expected);
+        assert.deepEqual([server.calls.events, server.calls.run], [1, 2]);
+      } finally {
+        await view.unmount();
+        server.restore();
+      }
+    }
+  }
+});
+
 test("409 の後の確認の GET が通信の失敗でも、表示中の実行を残して observing: false にする", async () => {
   const server = stubFetch({
     run: (call) => {

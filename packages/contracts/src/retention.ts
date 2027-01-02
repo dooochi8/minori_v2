@@ -1,4 +1,4 @@
-import { isRecord } from "./record.js";
+import { isDistinctList, isRecord } from "./record.js";
 import { isUtcTimestamp } from "./wire.js";
 
 export const CONVERSATION_RETENTION_DAYS = [30, 90, 180, 365, 730] as const;
@@ -68,6 +68,12 @@ function decodePending(value: unknown): PendingRetentionChange | null | undefine
   return { days, effective_at: effectiveAt, requested_at: requestedAt };
 }
 
+function offersEveryKnownChoice(options: unknown): boolean {
+  if (!isDistinctList(options, isCount)) return false;
+  const known = options.filter(isConversationRetentionDays);
+  return known.length === CONVERSATION_RETENTION_DAYS.length && known.every((days, index) => days === CONVERSATION_RETENTION_DAYS[index]);
+}
+
 export function decodeRetentionPolicy(value: unknown): RetentionPolicy | null {
   if (!isRecord(value) || !hasExactKeys(value, ["organization_id", "data_type", "days", "options", "pending", "can_change"])) return null;
   const { organization_id: organizationId, data_type: dataType, days, options, can_change: canChange } = value;
@@ -75,8 +81,7 @@ export function decodeRetentionPolicy(value: unknown): RetentionPolicy | null {
   if (
     typeof organizationId !== "string" || organizationId.length === 0 ||
     dataType !== "conversation" || !isConversationRetentionDays(days) ||
-    !Array.isArray(options) || options.length !== CONVERSATION_RETENTION_DAYS.length ||
-    !options.every((option, index) => option === CONVERSATION_RETENTION_DAYS[index]) ||
+    !offersEveryKnownChoice(options) ||
     pending === undefined || pending?.days === days || typeof canChange !== "boolean"
   ) return null;
   return { organization_id: organizationId, data_type: "conversation", days, options: CONVERSATION_RETENTION_DAYS, pending, can_change: canChange };

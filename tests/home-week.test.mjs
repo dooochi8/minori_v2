@@ -25,7 +25,7 @@ const run = (updatedAt, overrides = {}) => ({
   runId: updatedAt, organizationId: "org-1", userId: "user-1", featureId: "mail", title: null, status: "succeeded", settlementStatus: "settled",
   resultReference: null, summary: null, updatedAt, pinned: false, archived: false, resultAvailable: false, ...overrides,
 });
-const page = (items, nextCursor = null) => ({ organizationId: "org-1", userId: "user-1", items, nextCursor });
+const page = (items, nextCursor = null) => ({ organizationId: "org-1", userId: "user-1", items, skippedIds: [], nextCursor });
 const SHORT = { exact: "", atLeast: "+", unknown: "?" };
 const short = ({ kind, count = "" }) => `${count}${SHORT[kind]}`;
 const counts = (week) => week.days.map((day) => short(day.completed));
