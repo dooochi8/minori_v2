@@ -1,6 +1,8 @@
 import { watchEachFrame } from "./support/frame-watch.mjs";
 import { settleMotion } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
+import { tabBalanceProblems, tabSpacing, tabWrapProblems } from "./support/tab-spacing.mjs";
+import { DEFAULT_TEXT_PX, setTextSize } from "./support/text-size.mjs";
 
 export const feature = "home-shell";
 export const screens = ["home", "runs", "settings", "mail"];
@@ -14,8 +16,6 @@ const STROKED_SHAPES = "path, circle, ellipse, line, polyline, polygon, rect";
 const RING_MIN_PX = 2;
 const SUBPIXEL_PX = 0.5;
 const MIDLINE_PX = 1;
-const BALANCE_PX = 2;
-const DEFAULT_TEXT_PX = 16;
 const WRAPPING_TEXT_PX = 24;
 const EDGE_LINKS = ["ホーム", "設定"];
 const LAST_EDGE_LINK = EDGE_LINKS.at(-1);
@@ -131,42 +131,6 @@ function gapProblems(boxes) {
     .map(({ name, gap }) => `${name} の手前に ${gap.toFixed(1)}px の隙間`);
 }
 
-async function tabContents(navigation) {
-  return navigation.getByRole("link").evaluateAll((links) => links.map((link) => {
-    const label = link.querySelector(".bottom-navigation__label");
-    const bar = link.closest("nav").getBoundingClientRect();
-    const icon = link.querySelector("svg").getBoundingClientRect();
-    const text = document.createRange();
-    text.selectNodeContents(label);
-    const lines = [...text.getClientRects()];
-    const lineHeight = Number.parseFloat(getComputedStyle(label).lineHeight);
-    const middles = lines.map(({ top, height }) => top + height / 2);
-    const textBottom = Math.max(...middles) + lineHeight / 2;
-    return {
-      name: link.textContent,
-      lines: Math.round((Math.max(...middles) - Math.min(...middles)) / lineHeight) + 1,
-      above: icon.top - bar.top,
-      below: bar.bottom - textBottom,
-    };
-  }));
-}
-
-function balanceProblems(tabs) {
-  return tabs
-    .filter(({ above, below }) => Math.abs(above - below) > BALANCE_PX)
-    .map(({ name, above, below }) => `${name} の上の空き ${above.toFixed(1)}px と下の空き ${below.toFixed(1)}px がそろわない`);
-}
-
-function wrappedTabProblems(tabs) {
-  const counts = new Set(tabs.map(({ lines }) => lines));
-  if (!counts.has(1) || !counts.has(2)) return [`1行と2行の名前が混ざらず、アイコンの高さを確かめられない: ${JSON.stringify(tabs)}`];
-  const [first] = tabs;
-  return tabs.flatMap(({ name, above, below }) => [
-    ...(Math.abs(above - first.above) > SUBPIXEL_PX ? [`${name} のアイコンの高さが ${first.name} と ${(above - first.above).toFixed(1)}px 違う`] : []),
-    ...(below < 0 ? [`${name} の文字がタブバーの下へ ${(-below).toFixed(1)}px 出る`] : []),
-  ]);
-}
-
 async function strokeProblems(navigation) {
   const strokes = await navigation.locator("svg").evaluateAll((icons, selector) => icons.flatMap((icon) => {
     const viewBoxWidth = icon.viewBox.baseVal?.width ?? 0;
@@ -257,7 +221,7 @@ export default async function shellNavigationPill({ page, context, step, login, 
   const mobileBoxes = await linkBoxes(mobile);
   expectNoProblems("320px のタブバーで 44px に届かない項目", touchProblems(mobileBoxes));
   expectNoProblems("320px のタブバーの項目どうしの隙間", gapProblems(mobileBoxes));
-  expectNoProblems("320px のタブバーのアイコンと文字の上下の空き", balanceProblems(await tabContents(mobile)));
+  expectNoProblems("320px のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(mobile)));
   expectNoProblems("タブバーと上部バーで 表示上 1.5px の線でないアイコン", [...await strokeProblems(mobile), ...await strokeProblems(page.locator(".app-topbar"))]);
   expectNoProblems("320px の上部バー", await bandHeightProblems(page, ".app-topbar"));
   expectNoProblems("320px の上部バーのロゴと設定ボタン", await alignmentProblems(page, { row: ".app-topbar", start: ".app-brand--mobile", end: ".topbar-settings" }));
@@ -269,16 +233,12 @@ export default async function shellNavigationPill({ page, context, step, login, 
   await step("home › 320px：タブバーが下に浮いた全丸で、ホームにピル。各項目は 44px 以上で、中身は上下の真ん中", { screen: "home", fullPage: false });
 
   const browserSettings = await context.newCDPSession(page);
-  const setTextSize = async (standard) => {
-    await browserSettings.send("Page.setFontSizes", { fontSizes: { standard } });
-    await page.waitForFunction((size) => getComputedStyle(document.documentElement).fontSize === `${size}px`, standard);
-  };
   await page.setViewportSize({ width: 390, height: 844 });
-  expectNoProblems("390px のタブバーのアイコンと文字の上下の空き", balanceProblems(await tabContents(mobile)));
-  await setTextSize(WRAPPING_TEXT_PX);
-  expectNoProblems("390px・文字150% のタブバー", wrappedTabProblems(await tabContents(mobile)));
+  expectNoProblems("390px のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(mobile)));
+  await setTextSize(page, browserSettings, WRAPPING_TEXT_PX);
+  expectNoProblems("390px・文字150% のタブバー", tabWrapProblems(await tabSpacing(mobile)));
   await step("home › 390px・文字150%：名前が2行に折り返す項目があっても、アイコンの高さがそろう", { screen: "home", fullPage: false });
-  await setTextSize(DEFAULT_TEXT_PX);
+  await setTextSize(page, browserSettings, DEFAULT_TEXT_PX);
   await page.setViewportSize({ width: 320, height: 640 });
 
   const slide = await trackPill(page, { navigation: MOBILE_NAV, to: await mobileLink("AI結果").getAttribute("href"), move: async () => {

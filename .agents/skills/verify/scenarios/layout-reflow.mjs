@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { smokeTargets } from "./screens-smoke.mjs";
+import { setTextSize } from "./support/text-size.mjs";
 
 export const feature = "screens";
 export const screens = [];
@@ -26,7 +27,7 @@ export default async function layoutReflow({ page, context, step, login, signedI
   const overflows = [];
   for (const layout of LAYOUTS) {
     await page.setViewportSize({ width: layout.width, height: layout.height });
-    await browserSettings.send("Page.setFontSizes", { fontSizes: { standard: layout.fontSize, fixed: Math.round(layout.fontSize * 13 / 16) } });
+    await setTextSize(page, browserSettings, layout.fontSize);
     for (const screen of smokeTargets(map)) {
       await page.goto(screen.path);
       await page.waitForLoadState("networkidle");
