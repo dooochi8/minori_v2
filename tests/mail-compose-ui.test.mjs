@@ -139,7 +139,6 @@ test("個人情報注意、狭幅、操作域、reduced-motionを持つ", () => 
   assert.match(components, /createMailCopyController/u);
   assert.match(model, /copyMailText/u);
   assert.match(styles, /min-height: var\(--app-touch-target-min\)/u);
-  assert.match(styles, /font-size: 1rem/u);
   assert.match(styles, /@media \(max-width: 32rem\)/u);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/u);
   assert.match(styles, /@media \(hover: hover\) and \(pointer: fine\)/u);

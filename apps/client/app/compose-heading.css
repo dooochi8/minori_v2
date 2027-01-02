@@ -1,33 +1,58 @@
 .compose-heading {
-  max-width: 56rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-4);
+}
+
+.compose-heading > * {
+  grid-column: 2;
+}
+
+.compose-heading > :is(.back-link, .compose-heading__notice) {
+  grid-column: 1 / -1;
 }
 
 .compose-heading h1 {
+  margin: 0;
   font-size: var(--font-size-page-title);
+}
+
+.compose-heading__mark {
+  width: 4rem;
+  height: 4rem;
+  grid-area: 2 / 1 / span 2;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--ai-app-accent);
+  background: color-mix(in srgb, var(--ai-app-accent) 14%, var(--color-surface));
+  font-size: var(--font-size-section-title);
 }
 
 .compose-heading__lede {
   max-width: 42rem;
-  margin: 0.4rem 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--app-muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-support);
   line-height: 1.6;
 }
 
 .compose-heading__notice {
-  max-width: 56rem;
-  margin-top: 0.75rem;
+  width: fit-content;
+  max-width: min(100%, 56rem);
+  margin-top: var(--space-4);
   border-radius: var(--radius-control);
   background: var(--color-surface-soft);
 }
 
 .compose-heading__notice summary {
+  min-height: var(--app-touch-target-min);
+  padding-inline: var(--space-4);
   display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  padding: 0.65rem 1rem;
+  gap: var(--space-3);
+  align-items: center;
   color: var(--color-ink);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-note);
   font-weight: 700;
   line-height: 1.5;
   list-style: none;
@@ -61,8 +86,36 @@
 
 .compose-heading__notice > p {
   margin: 0;
-  padding: 0 1rem 0.75rem;
+  padding: 0 var(--space-4) var(--space-3);
   color: var(--app-muted);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-note);
   line-height: 1.65;
+}
+
+@media (max-width: 32rem) {
+  .compose-heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .compose-heading > * {
+    grid-column: 1 / -1;
+  }
+
+  .compose-heading > .back-link {
+    grid-column: 1;
+  }
+
+  .compose-heading__mark {
+    width: 2.5rem;
+    height: 2.5rem;
+    grid-area: 1 / 2;
+    align-self: center;
+    margin-block: calc(var(--space-1) * -1) var(--space-1);
+    border-radius: var(--radius-small);
+    font-size: var(--font-size-icon);
+  }
+
+  .compose-heading__notice {
+    margin-top: var(--space-2);
+  }
 }

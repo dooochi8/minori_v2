@@ -28,7 +28,7 @@ test("補足文は13px相当以上、園選択は16px相当を保ち、長い内
     const block = [...styles.matchAll(new RegExp(`${selector}\\s*\\{([^}]+)\\}`, "gu"))].map(match => match[1]).join(" ");
     assert.match(block.replace(/var\(--font-size-note\)/gu, noteSize), /font-size:\s*0\.8125rem/u, selector);
   }
-  assert.match(garden, /\.garden-panel__field select\s*\{[^}]*font-size:\s*1rem/u);
+  assert.match(garden, /\.garden-panel__field select\s*\{[^}]*font-size:\s*var\(--font-size-control\)/u);
   assert.match(garden, /overflow-wrap:\s*anywhere/u);
   assert.match(styles, /@media \(max-width: 32rem\)\s*\{\s*\.app-topbar\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/u);
 });

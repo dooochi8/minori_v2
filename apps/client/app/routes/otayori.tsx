@@ -12,6 +12,7 @@ export function meta() {
 export default function Otayori() {
   return (
     <TextComposePage
+      featureId="otayori"
       title={["お便りを", "つくる"]}
       lede="日々の様子や行事の案内から、保護者に渡すお便りの下書きをつくります。"
       notice={{

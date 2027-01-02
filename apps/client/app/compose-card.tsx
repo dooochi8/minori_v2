@@ -93,7 +93,7 @@ export function ComposeSubmitCard({ featureId, heading, headingRef, headingFocus
   const titleId = `${featureId}-generate-title`;
   const noteId = `${featureId}-generation-note`;
   return (
-    <section className="compose-submit-card" aria-labelledby={titleId}>
+    <section className="compose-submit-card" data-ready={canGenerate || undefined} aria-labelledby={titleId}>
       <div>
         <CardTitle id={titleId} heading={heading} headingRef={headingRef} focusable={headingFocusable} />
         <p id={noteId} className="compose-submit-card__note">{note}</p>

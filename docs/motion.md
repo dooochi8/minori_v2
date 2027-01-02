@@ -55,6 +55,7 @@
 | 作成画面 | 下書きの欄が順に薄く出る（間隔 `--motion-stagger`） | `compose-screen.css` `.compose-layout__result .text-draft-editor > :where(h2, p:not([role]), fieldset, .text-draft-editor__field, .text-draft-editor__actions)` | `--motion-base` | `--ease-out` | そのまま（透明度だけ） |
 | 作成画面 | 個人情報の注意が上から入る | `compose-screen.css` `.compose-privacy-hints` | `--motion-base` | `--ease-out` | 透明度だけ |
 | 作成画面 | 下書きの枠が少し上がって出る | `shared-form/styles.css` `.text-draft-editor-frame` | `--motion-slow` | `--ease-out` | 透明度だけ |
+| 作成画面 | 生成できるようになると、生成のカードが薄く濃い面に変わり、角に光が灯る。生成中と確認前は元に戻る | `compose-screen.css` `.compose-submit-card::before` `.compose-submit-card::after` | `--motion-base` | `--ease-out` | 遷移なし |
 | 作成画面 | 共通フォームの結果の欄が薄く切り替わる | `shared-form/styles.css` `.shared-form-panel` | `--motion-base` | `--ease-out` | 止める |
 | 管理 | 新しい招待の行が上がって入る | `invitations/styles.css` `.management-row[data-arrived]` | `--motion-base` | `--ease-out` | 止める |
 | 管理 | 新しい招待の行が一度光る | `invitations/styles.css` `.management-row[data-arrived]::after` | `--motion-slow` | `--ease-out` | そのまま（透明度だけ） |

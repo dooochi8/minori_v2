@@ -11,21 +11,21 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .geki-compose-mini {
   min-width: 0;
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
   display: grid;
-  gap: 0.45rem;
+  gap: var(--space-2);
 }
 
 .geki-compose-mini > span,
 .geki-compose-section__heading :is(label, h3) {
   margin: 0;
   color: var(--color-ink);
-  font-size: 0.875rem;
+  font-size: var(--font-size-support);
   font-weight: 800;
 }
 
@@ -38,13 +38,13 @@
   min-width: 0;
   box-sizing: border-box;
   min-height: 3rem;
-  padding: 0.75rem 1rem;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-control-line);
   border-radius: var(--radius-control);
   color: var(--color-ink);
   background: var(--color-input-bg);
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--font-size-control);
   line-height: 1.6;
 }
 
@@ -75,14 +75,22 @@
 
 .geki-compose-section {
   min-width: 0;
-  margin-top: 1.5rem;
+  margin-top: var(--space-5);
   display: grid;
-  gap: 0.45rem;
+  gap: var(--space-2);
+}
+
+.geki-compose-section__heading > .compose-copy {
+  margin-inline: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  color: var(--color-accent-ink);
+  background: transparent;
 }
 
 .geki-compose-section > .compose-copy {
   justify-self: start;
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .geki-compose-rows,
@@ -91,12 +99,12 @@
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .geki-compose-row {
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-4);
   border-radius: var(--radius-control);
   background: var(--color-surface-soft);
 }
@@ -108,17 +116,17 @@
 }
 
 .geki-compose-row > .geki-compose-remove {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .geki-compose-row__pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6rem;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .geki-compose-lines {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .geki-compose-line {
@@ -126,19 +134,19 @@
   display: grid;
   grid-template-columns: 9rem minmax(0, 1fr) auto;
   align-items: end;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .geki-compose-remove {
   min-height: var(--app-button-secondary-min-height);
   margin: 0;
-  padding: 0.55rem 1.1rem;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-control-line);
   border-radius: var(--radius-pill);
   color: var(--color-err-ink);
   background: var(--color-surface);
   box-shadow: none;
-  font-size: 0.875rem;
+  font-size: var(--font-size-support);
   font-weight: 750;
   transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
@@ -150,12 +158,12 @@
 }
 
 .geki-compose-notices {
-  margin-top: 1.25rem;
-  padding: 0.85rem 1rem;
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
   color: var(--color-warn-ink);
   background: var(--color-warn-bg);
-  font-size: 0.875rem;
+  font-size: var(--font-size-support);
   line-height: 1.65;
 }
 
@@ -165,7 +173,7 @@
 }
 
 .geki-compose-notices ul {
-  padding-left: 1.25rem;
+  padding-left: var(--space-4);
 }
 
 @media (hover: hover) and (pointer: fine) {

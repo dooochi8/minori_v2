@@ -767,6 +767,8 @@
 | 2027-01-02 | HIRANO-979 | rule-message-misdirects | `pressDisabled` が、無効でないボタンに「locator.click() で押す」と案内し、製品の不具合で押せるようになったときに確認のほうを消させる文だった（thermos の保守性担当のレビュー）。部品は「無効になっていない」という事実だけを出す形にした | ルール化待ち HIRANO-991 |
 | 2027-01-02 | HIRANO-979 | vacuous-test | `pressDisabled` が、ボタンが別の要素に覆われて届かないときも成功し、「押しても何も起きない」を何も押さずに通した（thermos の2人のレビュー）。`pointerdown` が届いたことを確かめる形にした。覆われた場合の試験が修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
 | 2027-01-02 | HIRANO-979 | guard-misses-equivalent-forms | 検査 press-before-enabled が、`touchscreen.tap`・添字や分割代入の mouse・引用符つきの force を見ず、シナリオ2本をファイルごと除いていた（thermos の2人と Opus のレビューの指摘を合わせた）。書き方を足し、除く所を行と回数の一覧にした | 文章のみ: 正規表現で書き方を網羅する機械化はできない。見逃す形は試験に書く |
+| 2027-01-02 | HIRANO-992 | unmeasured-layout-state | 見出しの行を変えると、320x640 でヒヤリハットの最初の入力欄が 16px はみ出したが、`ai-compose-first-field` は CI では既定の幅でしか測らず通った（自分で幅を変えて回して検出）。シナリオが自分で 320x640 も測る。直す前の CSS で失敗し、直した後に通ることを確かめた | ルール化 HIRANO-992 |
+| 2027-01-02 | HIRANO-992 | misread-color-format | drive のコントラストの計算が `color(srgb 0.96 …)` の 0〜1 の値を 0〜255 と読み、明るいボタンを黒として比を出していた（自分の確認。5.73:1 が 1.77:1 になった）。両方の書き方を読み、ほかの書き方と透ける色は止める。直す前の計算で `tests/drive-contrast.test.mjs` が失敗することを確かめた | ルール化 HIRANO-992 |
 
 ## 集計できていない範囲
 

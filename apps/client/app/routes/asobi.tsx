@@ -12,6 +12,7 @@ export function meta() {
 export default function Asobi() {
   return (
     <TextComposePage
+      featureId="asobi"
       title={["遊びの案を", "つくる"]}
       lede="年齢・場所・人数に合わせて、3つの遊びと安全の注意の下書きをつくります。"
       notice={{

@@ -1,5 +1,5 @@
 export const feature = "ai-compose";
-export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon"];
+export const screens = ["mail", "seisaku", "nurie", "illust", "youroku", "kotoba", "otayori", "denwa", "hiyari", "asobi", "hattatsu", "ehon", "geki"];
 
 const ENTRIES = [
   { screen: "mail", path: "/ai/mail", heading: "メール返信を整える", field: /^受信したメール/u, notice: "送信前に文面を確認してください" },
@@ -14,9 +14,11 @@ const ENTRIES = [
   { screen: "asobi", path: "/ai/asobi", heading: "遊びの案をつくる", field: /^年齢/u, notice: "AIの出力は下書きです" },
   { screen: "hattatsu", path: "/ai/hattatsu", heading: "関わり方を考える", field: /^年齢/u, notice: "AIの出力は下書きです" },
   { screen: "ehon", path: "/ai/ehon", heading: "絵本を探す", field: /^どんな絵本を探しているか/u, notice: "AIの出力は下書きです" },
+  { screen: "geki", path: "/ai/geki", heading: "劇の台本をつくる", field: /^学年/u, notice: "AIの出力は下書きです" },
 ];
 
 const MINIMUM_FIELD_HEIGHT = 46;
+const SMALLEST = { width: 320, height: 640 };
 
 async function gardenBlockHeight(page) {
   const garden = page.getByRole("region", { name: "所属する園", exact: true });
@@ -36,9 +38,13 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
 
+  const given = page.viewportSize();
+  const viewports = given.width === SMALLEST.width && given.height === SMALLEST.height ? [given] : [given, SMALLEST];
   const outside = [];
+  const marks = [];
   const notices = [];
-  for (const entry of ENTRIES) {
+  for (const [entry, viewport] of ENTRIES.flatMap((target) => viewports.map((size) => [target, size]))) {
+    await page.setViewportSize(viewport);
     await page.goto(entry.path);
     const heading = page.getByRole("heading", { level: 1, name: entry.heading, exact: true });
     await heading.waitFor();
@@ -51,12 +57,15 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
     const fieldTop = Math.round(fieldBox.y);
     const fieldShown = fieldTop + Math.round(Math.min(fieldBox.height, MINIMUM_FIELD_HEIGHT)) - garden;
     const headingBox = await heading.boundingBox();
-    if (fieldShown > bottom) outside.push(`${entry.screen}: 園カード（${garden}px）を除くと、最初の入力欄の上から ${MINIMUM_FIELD_HEIGHT}px の下端が ${fieldShown}px で、見える範囲の下端 ${bottom}px を超える`);
+    if (fieldShown > bottom) outside.push(`${entry.screen}（${viewport.width}x${viewport.height}）: 園カード（${garden}px）を除くと、最初の入力欄の上から ${MINIMUM_FIELD_HEIGHT}px の下端が ${fieldShown}px で、見える範囲の下端 ${bottom}px を超える`);
+
+    const mark = await page.locator(".compose-heading__mark").getAttribute("data-ai-app");
+    if (mark !== entry.screen) marks.push(`${entry.screen}: 見出しのアイコンが ${mark}`);
 
     const summary = page.getByText(entry.notice, { exact: true });
     if (await summary.count() !== 1) notices.push(`${entry.screen}: 注意書き「${entry.notice}」が1つでない`);
     else if (await summary.evaluate((element) => element.tagName !== "SUMMARY" || element.parentElement?.tagName !== "DETAILS" || element.parentElement.open)) notices.push(`${entry.screen}: 注意書きが閉じた折りたたみの要点になっていない`);
-    await step(`${entry.screen} › 見出し「${entry.heading}」の下端 ${Math.round(headingBox.y + headingBox.height)}px、最初の入力欄の上端 ${fieldTop}px、上から ${MINIMUM_FIELD_HEIGHT}px の下端（園カードを除く）${fieldShown}px（園カード ${garden}px、見える範囲の下端 ${bottom}px）`, { screen: entry.screen, fullPage: false });
+    await step(`${entry.screen}（${viewport.width}x${viewport.height}） › 見出し「${entry.heading}」の下端 ${Math.round(headingBox.y + headingBox.height)}px、最初の入力欄の上端 ${fieldTop}px、上から ${MINIMUM_FIELD_HEIGHT}px の下端（園カードを除く）${fieldShown}px（園カード ${garden}px、見える範囲の下端 ${bottom}px）`, { screen: entry.screen, fullPage: false });
   }
 
   await page.goto("/ai/mail");
@@ -67,5 +76,6 @@ export default async function aiComposeFirstField({ page, step, login, signedInH
   await step("mail › 注意書き「送信前に文面を確認してください」→ 詳細が開く", { screen: "mail", fullPage: false });
 
   expect(outside.length === 0, `最初の入力欄が最初の画面に入らない:\n${outside.join("\n")}`);
+  expect(marks.length === 0, `見出しのアイコンが画面の App と違う:\n${marks.join("\n")}`);
   expect(notices.length === 0, `注意書きの形が揃っていない:\n${notices.join("\n")}`);
 }
