@@ -3,11 +3,10 @@ import "./styles.css";
 import { Link } from "react-router";
 import { ScreenLink } from "../screen-transition";
 
-import type { AiRunHistoryState, AiRunPageError } from "../ai-results/hooks";
-import { useAiRunHistory } from "../ai-results/hooks";
-import { canRetryHistory, featureLabel, historyErrorTitle, runStateChip } from "../ai-results/labels";
-import { formatAiRunUpdatedAt, NO_AI_RUN_HISTORY_FILTER, type AiRunHistoryItem } from "../ai-results/model";
+import { featureLabel, runStateChip } from "../ai-results/labels";
+import { formatAiRunUpdatedAt, type AiRunHistoryItem } from "../ai-results/model";
 import { aiRunDetailPath } from "../ai-results/paths";
+import type { HomeHistoryView } from "../home-history";
 import { LineIcon, featureIconName } from "../line-icon";
 
 export const HOME_RECENT_RUNS_LIMIT = 3;
@@ -23,40 +22,14 @@ function newestFirst(left: AiRunHistoryItem, right: AiRunHistoryItem): number {
   return left.runId > right.runId ? -1 : 1;
 }
 
-function errorView(reason: AiRunPageError): HomeRecentRunsView {
-  switch (reason) {
-    case "unauthorized":
-    case "identity_mismatch":
-      return { kind: "loading" };
-    case "consent_required":
-      return { kind: "error", title: historyErrorTitle(reason), retry: true };
-    case "unavailable":
-    case "invalid":
-    case "not_found":
-    case "forbidden":
-    case "identity_unavailable":
-      return { kind: "error", title: historyErrorTitle(reason), retry: canRetryHistory(reason) };
-  }
-}
-
-export function homeRecentRunsView(state: AiRunHistoryState): HomeRecentRunsView {
-  if (state.kind === "loading") return { kind: "loading" };
-  if (state.kind === "error") return errorView(state.reason);
-  const items = [...state.page.items].sort(newestFirst).slice(0, HOME_RECENT_RUNS_LIMIT);
+export function homeRecentRunsView(history: HomeHistoryView): HomeRecentRunsView {
+  if (history.kind !== "ready") return history;
+  const items = [...history.page.items].sort(newestFirst).slice(0, HOME_RECENT_RUNS_LIMIT);
   return items.length === 0 ? { kind: "empty" } : { kind: "ready", items };
 }
 
-export function HomeRecentRuns({
-  organizationId,
-  userId,
-  onUnauthorized,
-}: {
-  readonly organizationId: string;
-  readonly userId: string;
-  readonly onUnauthorized: () => void;
-}) {
-  const history = useAiRunHistory({ enabled: true, organizationId, userId, filter: NO_AI_RUN_HISTORY_FILTER, onUnauthorized, onConsentRequired: onUnauthorized });
-  return <HomeRecentRunsPanel view={homeRecentRunsView(history.state)} onRetry={history.refresh} />;
+export function HomeRecentRuns({ history, onRetry }: { readonly history: HomeHistoryView; readonly onRetry: () => void }) {
+  return <HomeRecentRunsPanel view={homeRecentRunsView(history)} onRetry={onRetry} />;
 }
 
 export function HomeRecentRunsPanel({ view, onRetry }: { readonly view: HomeRecentRunsView; readonly onRetry: () => void }) {

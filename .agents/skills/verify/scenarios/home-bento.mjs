@@ -70,11 +70,11 @@ export default async function homeBento({ page, step, login, logout, signedInHom
   await page.getByRole("button", { name: "指導要録をお気に入り" }).and(page.locator('[aria-disabled="false"]')).waitFor();
 
   const initial = await cardNames(page);
-  expect(await leadName(page) === initial[0], `お気に入りがないときは、いつもの並びの先頭が大きいカード: ${await leadName(page)}`);
+  expect(await leadName(page) === initial[0], `お気に入りがないときは、いつもの並びの先頭のまま: ${await leadName(page)}`);
   const recent = page.getByRole("region", { name: "最近のAI結果" });
   await recent.getByText("まだAI結果がありません").waitFor();
   expect(await recent.getByRole("link", { name: "AI結果をすべて見る" }).getAttribute("href") === "/runs", "「すべて見る」は /runs へ");
-  await step("home › 先頭の App を大きいカードにし、最近のAI結果（まだない）と画像の準備を横に置く", { screen: "home", fullPage: true });
+  await step("home › いつもの並びで App のカードを置き、最近のAI結果（まだない）と画像の準備を横に置く", { screen: "home", fullPage: true });
 
   const coming = page.locator('.ai-app-card[data-available="false"]');
   expect(await coming.count() > 0, "準備中の App のカードに data-available=false が付くはず");
@@ -86,10 +86,10 @@ export default async function homeBento({ page, step, login, logout, signedInHom
     await page.getByRole("button", { name: "指導要録をお気に入り" }).click();
     await page.getByRole("button", { name: "指導要録をお気に入り", pressed: true }).waitFor();
   });
-  expect(await leadName(page) === "指導要録", `お気に入りの1位が大きいカードになるはず: ${await leadName(page)}`);
+  expect(await leadName(page) === "指導要録", `お気に入りの1位が先頭のカードになるはず: ${await leadName(page)}`);
   const slide = slideProblems(toYouroku, { slides: true });
   expect(slide.length === 0, `home › お気に入りで先頭へ: ${slide.join(" / ")}`);
-  await step(`home › 「指導要録をお気に入り」→ 指導要録が大きいカードへ ${SLIDE_MS}ms で滑る（動いたフレーム ${toYouroku.filter((frame) => frame.moved).length}）`, { screen: "home", fullPage: false });
+  await step(`home › 「指導要録をお気に入り」→ 指導要録が先頭のカードへ ${SLIDE_MS}ms で滑る（動いたフレーム ${toYouroku.filter((frame) => frame.moved).length}）`, { screen: "home", fullPage: false });
 
   await page.getByRole("button", { name: "劇脚本メーカーをお気に入り" }).click();
   await page.getByRole("button", { name: "劇脚本メーカーを前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
@@ -97,16 +97,16 @@ export default async function homeBento({ page, step, login, logout, signedInHom
     await page.getByRole("button", { name: "劇脚本メーカーを前へ移動" }).click();
     await page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
   });
-  expect(await leadName(page) === "劇脚本メーカー", `並べ替えた1位が大きいカードになるはず: ${await leadName(page)}`);
+  expect(await leadName(page) === "劇脚本メーカー", `並べ替えた1位が先頭のカードになるはず: ${await leadName(page)}`);
   const swap = slideProblems(toGeki, { slides: true });
   expect(swap.length === 0, `home › 前へ移動: ${swap.join(" / ")}`);
-  await step("home › 「劇脚本メーカーを前へ移動」→ 劇脚本メーカーが大きいカード", { screen: "home", fullPage: false });
+  await step("home › 「劇脚本メーカーを前へ移動」→ 劇脚本メーカーが先頭のカード", { screen: "home", fullPage: false });
 
   const reloaded = await assertStillOnLoad(page, "home-apps", {
     load: () => page.reload(),
     loaded: () => page.getByRole("button", { name: "指導要録を前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor(),
   });
-  expect(await leadName(page) === "劇脚本メーカー", `再読み込み後もお気に入りの1位が大きいカード: ${await leadName(page)}`);
+  expect(await leadName(page) === "劇脚本メーカー", `再読み込み後もお気に入りの1位が先頭のカード: ${await leadName(page)}`);
   await step(`home › 再読み込み → お気に入りの読み込み完了まで、カードは1フレームも滑らない（${reloaded.frames} フレーム）`, { screen: "home", fullPage: false });
 
   await setReducedMotion(page, "reduce");
@@ -114,7 +114,7 @@ export default async function homeBento({ page, step, login, logout, signedInHom
     await page.getByRole("button", { name: "指導要録を前へ移動" }).click();
     await page.getByRole("button", { name: "劇脚本メーカーを前へ移動" }).and(page.locator('[aria-disabled="false"]')).waitFor();
   });
-  expect(await leadName(page) === "指導要録", `reduced-motion でも1位が大きいカード: ${await leadName(page)}`);
+  expect(await leadName(page) === "指導要録", `reduced-motion でも1位が先頭のカード: ${await leadName(page)}`);
   const reducedProblems = slideProblems(reduced, { slides: false });
   expect(reducedProblems.length === 0, `home › reduced-motion: ${reducedProblems.join(" / ")}`);
   await setReducedMotion(page, "no-preference");
@@ -130,8 +130,8 @@ export default async function homeBento({ page, step, login, logout, signedInHom
   await page.getByRole("button", { name: "指導要録を前へ移動" }).click();
   const saveFailed = page.locator('.home-favorites__status[data-tone="error"]');
   await saveFailed.getByText("お気に入りを保存できませんでした。もう一度お試しください。").waitFor();
-  expect(await leadName(page) === "劇脚本メーカー", "保存に失敗したら大きいカードも元に戻る");
-  await step("home › お気に入りの保存の失敗（PUT 503）→ 赤い面で知らせ、大きいカードは元のまま", { screen: "home", fullPage: false });
+  expect(await leadName(page) === "劇脚本メーカー", "保存に失敗したら先頭のカードも元に戻る");
+  await step("home › お気に入りの保存の失敗（PUT 503）→ 赤い面で知らせ、先頭のカードは元のまま", { screen: "home", fullPage: false });
   await page.unroute("**/api/v1/user-preferences/home-apps");
 
   const now = Date.now();
@@ -154,7 +154,7 @@ export default async function homeBento({ page, step, login, logout, signedInHom
   await page.route("**/api/v1/features", (route) => route.fulfill({ status: 503, json: { code: "UNAVAILABLE", message: "x" } }));
   await page.route(AI_RUNS, (route) => route.fulfill({ status: 503, json: { code: "UNAVAILABLE", message: "x" } }));
   await page.reload();
-  const failedNotice = page.locator('.home-hero__note[data-tone="error"]');
+  const failedNotice = page.locator('.home-notice__body[data-tone="error"]');
   await failedNotice.getByRole("button", { name: "もう一度確認する" }).waitFor();
   await recent.getByRole("alert").getByText("AI結果に接続できません").waitFor();
   await step("home › 状態の確認失敗（features 503）と最近のAI結果の取得失敗（ai-runs 503）", { screen: "home", fullPage: true });
