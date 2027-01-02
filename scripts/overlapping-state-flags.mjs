@@ -1,12 +1,10 @@
 import ts from "typescript";
-import { createProjectProgram, repositoryPathOf } from "./typescript-project.mjs";
-import { calleeName, lineOf, unionMembers, walk } from "./typescript-ast.mjs";
+import { projectSources } from "./typescript-project.mjs";
+import { calleeName, isNullish, lineOf, unionMembers, walk } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
 const STATE_HOLDERS = new Map([["useState", "0"], ["useReducer", "0"], ["useHandlerState", "value"], ["useKeyedState", "state"]]);
-
-const isNullish = (type) => (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0;
 
 function flagReader(checker) {
   const literalKind = (type) => {
@@ -15,8 +13,9 @@ function flagReader(checker) {
   };
 
   function taggedShapes(type) {
-    const shapes = unionMembers(checker.getNonNullableType(type));
-    return shapes.length > 1 && shapes.every(literalKind) ? shapes : [];
+    const members = unionMembers(checker.getNonNullableType(type));
+    const shapes = members.filter((member) => (member.flags & ts.TypeFlags.Object) !== 0 || member.isIntersection());
+    return members.length > 1 && shapes.every(literalKind) ? shapes : [];
   }
 
   function heldShapes(call) {
@@ -26,11 +25,13 @@ function flagReader(checker) {
   }
 
   function flagOf(property) {
+    const members = unionMembers(checker.getTypeOfSymbol(property));
+    const values = members.filter((member) => !isNullish(member));
+    if (values.length === 0 || !values.every((member) => (member.flags & ts.TypeFlags.BooleanLiteral) !== 0)) return null;
     const declaration = property.declarations?.[0];
-    const values = unionMembers(checker.getTypeOfSymbol(property)).filter((member) => !isNullish(member));
-    if (declaration === undefined || values.length === 0 || !values.every((member) => (member.flags & ts.TypeFlags.BooleanLiteral) !== 0)) return null;
+    const name = (declaration && ts.getNameOfDeclaration(declaration)?.getText()) ?? property.name;
     const optional = (property.flags & ts.SymbolFlags.Optional) !== 0;
-    return optional || values.length > 1 ? { name: ts.getNameOfDeclaration(declaration).getText(), declaration, optional } : null;
+    return optional || members.length > 1 ? { name, declaration, optional } : null;
   }
 
   return {
@@ -43,29 +44,25 @@ function flagReader(checker) {
 }
 
 function shapeFindings(flags) {
-  const optional = flags.filter((flag) => flag.optional).map((flag) => ({ kind: "optional-flag", at: flag.declaration, flags: [flag.name] }));
-  return flags.length > 1 ? [...optional, { kind: "parallel-flags", at: flags[0].declaration, flags: flags.map(({ name }) => name) }] : optional;
+  const [first] = flags;
+  if (first === undefined || (flags.length === 1 && !first.optional)) return [];
+  return [{ kind: flags.length > 1 ? "parallel-flags" : "optional-flag", at: first.declaration, flags: flags.map(({ name }) => name) }];
 }
 
 export function overlappingStateFlags({ root, virtualFiles = new Map() }) {
-  const program = createProjectProgram(root, PROJECT, virtualFiles);
-  const reader = flagReader(program.getTypeChecker());
-  const fileOf = repositoryPathOf(root);
-  const files = [];
+  const { checker, fileOf, sources } = projectSources({ root, project: PROJECT, directory: SOURCE_DIRECTORY, virtualFiles });
+  const reader = flagReader(checker);
   const findings = new Map();
-  for (const source of program.getSourceFiles()) {
-    const file = fileOf(source);
-    if (!file.startsWith(SOURCE_DIRECTORY) || source.isDeclarationFile) continue;
-    files.push(file);
+  for (const { source } of sources) {
     walk(source, (node) => {
-      for (const { at, ...found } of reader.shapesAt(node).flatMap((shape) => shapeFindings(reader.flagsOf(shape)))) {
+      for (const { at = node, ...found } of reader.shapesAt(node).flatMap((shape) => shapeFindings(reader.flagsOf(shape)))) {
         const declaredIn = at.getSourceFile();
         const finding = { file: fileOf(declaredIn), line: lineOf(declaredIn, at), ...found };
         if (finding.file.startsWith(SOURCE_DIRECTORY)) findings.set(JSON.stringify(finding), finding);
       }
     });
   }
-  return { files, findings: [...findings.values()] };
+  return { files: sources.map(({ file }) => file), findings: [...findings.values()] };
 }
 
 const EXPLANATIONS = {

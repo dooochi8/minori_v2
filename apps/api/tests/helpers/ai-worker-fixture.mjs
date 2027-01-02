@@ -33,7 +33,7 @@ import {
 } from "@minori/contracts";
 
 import worker, { createApp } from "../../dist/index.js";
-import { configuredAiWorkerRuntime } from "./configured-ai-worker.mjs";
+import { buildAiWorkerRuntime, parseAiWorkerConfig } from "../../dist/transport/ai-runs/worker-runtime.js";
 import { externalAiConsentStatement } from "./external-ai-consent.mjs";
 import { gardenMemberStatements } from "./garden-member.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
@@ -101,6 +101,12 @@ export function imageConfig(overrides = {}) {
 export const IMAGE_CONFIG = JSON.stringify({ nurie: imageConfig(), illust: imageConfig() });
 export const IMAGE_PUBLISHED = "nurie,illust";
 export const FEATURE_INPUTS = { ...TEXT_FEATURES, ...IMAGE_FEATURES };
+
+export function configuredAiWorkerRuntime(env) {
+  const config = parseAiWorkerConfig(env);
+  assert.equal(config.kind, "configured");
+  return buildAiWorkerRuntime(config);
+}
 
 export async function createWorkerFixture(t, aiVars) {
   const { database, bucket } = await createMigratedLocalStorage(t, "ai-worker-runtime");

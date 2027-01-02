@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import { SHORT_CIRCUIT_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, lineOf, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "../../scripts/typescript-ast.mjs";
+import { SHORT_CIRCUIT_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, isNegation, lineOf, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "../../scripts/typescript-ast.mjs";
 import { animatedSelectors, matchesSelector } from "./animated-selectors.mjs";
 
 export const MARKER = "data-still-on-load";
@@ -129,7 +129,7 @@ function alwaysOn(expression, checker) {
   if (value === null) return false;
   if (value.kind === ts.SyntaxKind.TrueKeyword || Boolean(stringLiteral(value))) return true;
   const on = (part) => alwaysOn(withoutTransparentWrappers(part), checker);
-  if (ts.isPrefixUnaryExpression(value) && value.operator === ts.SyntaxKind.ExclamationToken) return isFalse(resolve(withoutTransparentWrappers(value.operand), checker));
+  if (isNegation(value)) return isFalse(resolve(withoutTransparentWrappers(value.operand), checker));
   if (ts.isConditionalExpression(value)) return on(value.whenTrue) && on(value.whenFalse);
   if (!ts.isBinaryExpression(value)) return false;
   if (value.operatorToken.kind === ts.SyntaxKind.BarBarToken) return on(value.left) || on(value.right);

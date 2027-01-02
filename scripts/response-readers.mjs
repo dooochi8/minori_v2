@@ -1,6 +1,6 @@
 import ts from "typescript";
 import { createProjectProgram, repositoryPathOf } from "./typescript-project.mjs";
-import { lineOf, resolveAlias, unionMembers, walk } from "./typescript-ast.mjs";
+import { declaredName, lineOf, resolveAlias, unionMembers, walk } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SCREEN_DIRECTORY = `${PROJECT}/app/`;
@@ -14,7 +14,7 @@ const isLiteral = (type) => type.isStringLiteral() || type.isNumberLiteral();
 const isShape = (type) => (type.flags & ts.TypeFlags.Object) !== 0 || type.isIntersection();
 
 function nameOf(fn) {
-  const name = fn.name ?? (ts.isVariableDeclaration(fn.parent) || ts.isPropertyAssignment(fn.parent) ? fn.parent.name : undefined);
+  const name = declaredName(fn);
   return name !== undefined && ts.isIdentifier(name) ? name : null;
 }
 

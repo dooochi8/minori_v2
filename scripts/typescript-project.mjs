@@ -30,3 +30,10 @@ export function createProjectProgram(root, project, virtualFiles = new Map()) {
 export function repositoryPathOf(root) {
   return (source) => path.relative(root, source.fileName).split(path.sep).join("/");
 }
+
+export function projectSources({ root, project, directory, virtualFiles }) {
+  const program = createProjectProgram(root, project, virtualFiles);
+  const fileOf = repositoryPathOf(root);
+  const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile && fileOf(source).startsWith(directory)).map((source) => ({ file: fileOf(source), source }));
+  return { checker: program.getTypeChecker(), fileOf, sources };
+}

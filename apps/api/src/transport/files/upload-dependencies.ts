@@ -3,22 +3,13 @@ import { createR2PresignedUploadIssuer, isR2UploadConfiguration, r2UploadOrigin 
 import type { FileUploadConnection } from "./router.js";
 import { systemClock } from "../../platform/clock.js";
 
-/** Optional server-only settings; no default credentials or enabled Feature. */
-interface FileUploadBindings {
-  readonly FILE_UPLOAD_ACCOUNT_ID?: string;
-  readonly FILE_UPLOAD_BUCKET_NAME?: string;
-  readonly FILE_UPLOAD_ACCESS_KEY_ID?: string;
-  readonly FILE_UPLOAD_SECRET_ACCESS_KEY?: string;
-  readonly FILE_UPLOAD_FEATURES?: string;
-}
-
-export function connectR2FileUploads(bindings: CloudflareBindings & FileUploadBindings): FileUploadConnection {
+export function connectR2FileUploads(bindings: CloudflareBindings): FileUploadConnection {
   if (!bindings.FILE_UPLOAD_FEATURES) return { kind: "unconfigured" };
   const configuration = {
-    accountId: bindings.FILE_UPLOAD_ACCOUNT_ID ?? "",
-    bucketName: bindings.FILE_UPLOAD_BUCKET_NAME ?? "",
-    accessKeyId: bindings.FILE_UPLOAD_ACCESS_KEY_ID ?? "",
-    secretAccessKey: bindings.FILE_UPLOAD_SECRET_ACCESS_KEY ?? "",
+    accountId: bindings.FILE_UPLOAD_ACCOUNT_ID,
+    bucketName: bindings.FILE_UPLOAD_BUCKET_NAME,
+    accessKeyId: bindings.FILE_UPLOAD_ACCESS_KEY_ID,
+    secretAccessKey: bindings.FILE_UPLOAD_SECRET_ACCESS_KEY,
   };
   // Core 6 specifies image input only for unlimited. Do not silently enable
   // text forms or infer upload permission from an arbitrary feature_id.
@@ -30,7 +21,7 @@ export function connectR2FileUploads(bindings: CloudflareBindings & FileUploadBi
       presignedUploadIssuer: createR2PresignedUploadIssuer(configuration),
       async authorizeFeature({ bindings: currentBindings, session, organizationId, featureId }) {
         if (
-          (currentBindings as CloudflareBindings & FileUploadBindings).FILE_UPLOAD_FEATURES !== "unlimited" ||
+          currentBindings.FILE_UPLOAD_FEATURES !== "unlimited" ||
           featureId !== "unlimited"
         ) return false;
         const result = await readAiAuthorizationSnapshot(currentBindings.DB, {

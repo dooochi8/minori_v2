@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 
-import { configuredAiWorkerRuntime } from "./configured-ai-worker.mjs";
 import { randomEncryptionKey } from "./ai-keys-fixture.mjs";
-import { FEATURE_INPUTS, createWorkerFixture, featureConfig, imageConfig, organizationId, runsPathFor } from "./ai-worker-fixture.mjs";
+import { FEATURE_INPUTS, configuredAiWorkerRuntime, createWorkerFixture, featureConfig, imageConfig, organizationId, runsPathFor } from "./ai-worker-fixture.mjs";
 import { insertOrganizationAiKey } from "./organization-ai-key.mjs";
 import { readTables } from "./table-rows.mjs";
 

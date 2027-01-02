@@ -403,7 +403,7 @@
 | 2026-12-27 | HIRANO-780 | fault-injector-drops-data | SSE 切断の中継が、frame を書いた直後に接続を閉じていたため、Chromium が届いた frame をページに渡さないことがあり、クライアントの cursor の誤りに見えていた（HIRANO-804 の測り直し）。閉じる前に 50ms 置き、間隔を見る試験を足した | 一回限り |
 | 2026-12-27 | HIRANO-793 | vacuous-test | 作成画面が同意の画面に切り替わらないことの試験で、get-session がいつもログイン済みを返し、Session を確かめ直しても通る形だった（Opus のレビュー役）。機能一覧の後は get-session も同意待ちを返す形に直した。フックに確かめ直しを足した変異で画像2件・メール1件が落ち、外すと通る（修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
 | 2026-12-27 | HIRANO-793 | untested-branch | 製作・劇・要録の作成画面の同意待ちの文言と、AI 結果の整理で Session を確かめ直す分岐に試験がなかった（thermos のバグ担当と Opus のレビュー役）。文言の表と通知の表の試験を足した | ルール化 HIRANO-717 |
-| 2026-12-27 | HIRANO-793 | conflated-state-kinds | ホームで、機能一覧の同意待ちを「AI Appの状態を確認できません」という取得の失敗に寄せていた（Opus のレビュー役）。同意が必要という案内に分けた | ルール化 HIRANO-821 |
+| 2026-12-27 | HIRANO-793 | conflated-state-kinds | ホームで、機能一覧の同意待ちを「AI Appの状態を確認できません」という取得の失敗に寄せていた（Opus のレビュー役）。同意が必要という案内に分けた | ルール化 HIRANO-806 |
 | 2026-12-27 | HIRANO-793 | mode-flag-scatter | 文章の利用可否を3つの真偽値に分けて返し、作成画面4つの7か所で三項の連鎖を1段ずつ深くした（thermos の保守性担当）。1つの和型で返し、文言は satisfies Record の表から引くようにした | 文章のみ: どの状態を1つの値にまとめるかは設計の判断が要り機械化できない。状態が増えたときの文言の漏れは表の型が止める |
 | 2026-12-27 | HIRANO-793 | unconstrained-option-type | useFeatureAvailability の onConsentRequired を省略でき、新しい呼び出し元が同意待ちを黙って無視しても型が止めなかった（Opus のレビュー役）。必須にし、作成画面は null を明示するようにした | 文章のみ: 省略してよい引数かは API ごとの判断で、lint では見分けられない |
 | 2026-12-27 | HIRANO-805 | vacuous-test | 招待の試験が「所属する園がありません」の札だけを見ていて、園の一覧の読み直しに失敗して別の札が出ても通った（Opus のレビュー）。3種類の札がどれも出ないことを見る形にし、読み直しを 500 にする変異で、元の判定は3件とも通り、直した判定は2件落ちることを見た。修正前に失敗・修正後に通過を確認 | ルール化待ち HIRANO-767 |
@@ -750,6 +750,9 @@
 | 2027-01-02 | HIRANO-924 | duplicated-ast-helpers | 写しを止める検査の試験が、隣の `tests/session-activity-equality.test.mjs` の行番号の計算とソースの読み取りを写していた（thermos の保守性のレビュー）。`tests/helpers/api-source-patterns.mjs` に1つにした | 文章のみ: 重複の検査はルートの試験のファイルの中を見ない |
 | 2027-01-02 | HIRANO-987 | duplicated-ast-helpers | 開発サーバーの試験に、画面側の vite を読み込む処理を `tests/branch-coverage.test.mjs` から写した（thermos の保守性のレビュー）。`tests/helpers/client-vite.mjs` の `loadClientVite` に1つにした | ルール化待ち HIRANO-945 |
 | 2027-01-02 | HIRANO-987 | misleading-name | 開発サーバーの試験の代役の API が、接続を保つ応答を返さないと試験が成り立たないのに、名前が `startApi` で前提が分からなかった（thermos の保守性のレビュー）。`startKeepAliveApi` にした | 文章のみ: 名前が前提まで表すかは、読んで判断するしかない |
+| 2027-01-02 | HIRANO-821 | guard-misses-equivalent-forms | 理由の読み捨てを見つける検査の初版が、`null` の確認だけで値を読んだと数えて見逃し、`continue` で抜ける分岐を見ず、`break` で終わる `switch` と、前後の文で理由を知らせる正しい形を誤って止めた（thermos 2本と Opus のレビュー）。見本を試験に足して直し、残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-821 |
+| 2027-01-02 | HIRANO-821 | duplicated-ast-helpers | 新しい検査が、文が抜けるかどうか・関数の名前・対象のファイルの集め方を、既にある検査と別に書いた（thermos の保守性のレビュー）。`scripts/typescript-ast.mjs` の `leavesBlock`・`declaredName`・`isNullish`・`isNegation` と `scripts/typescript-project.mjs` の `projectSources` に1つにした（書き方が違うので、HIRANO-729 の検査で見つかったのは `isNegation` だけ） | ルール化 HIRANO-729 |
+| 2027-01-02 | HIRANO-821 | docs-claims-unverified-behavior | HIRANO-793 の形を新しい検査で止めると台帳に書いたが、止めるのは前からある比較の並びの検査（HIRANO-806）で、その形の見本も試験になかった（Opus のレビュー）。見本を足し、台帳の行き先を直した | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 

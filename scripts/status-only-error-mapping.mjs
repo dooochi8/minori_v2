@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { COMPARISON_OPERATORS, EQUALITY_OPERATORS, INEQUALITY_OPERATORS, calleeName, constInitializer, declarationOf, exits, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, EQUALITY_OPERATORS, INEQUALITY_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, isNegation, leavesBlock, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const CODED_REJECTION_STATUSES = [403, 409, 429];
 const CODED = new Set(CODED_REJECTION_STATUSES);
@@ -151,7 +151,7 @@ function decisionRegions(test, negated) {
   let child = test;
   for (let parent = test.parent; parent; child = parent, parent = parent.parent) {
     if (ts.isParenthesizedExpression(parent)) continue;
-    if (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken) return decisionRegions(parent, !negated);
+    if (isNegation(parent)) return decisionRegions(parent, !negated);
     if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.BarBarToken && !negated) continue;
     if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
       if (negated) continue;
@@ -161,7 +161,7 @@ function decisionRegions(test, negated) {
     if (ts.isIfStatement(parent) && parent.expression === child) {
       if (!negated) return [parent.thenStatement];
       if (parent.elseStatement) return [parent.elseStatement];
-      return exits(parent.thenStatement) ? followingStatements(parent) : [];
+      return leavesBlock(parent.thenStatement) ? followingStatements(parent) : [];
     }
     return [];
   }

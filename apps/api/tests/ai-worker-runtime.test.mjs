@@ -9,10 +9,9 @@ import { createWorker } from "../dist/index.js";
 import { parseAiWorkerConfig, syntheticAiWorkerVars } from "../dist/transport/ai-runs/worker-runtime.js";
 import {
   FEATURE_INPUTS, GEMINI_IMAGE_MAX_COST_JPY_MICROS, IMAGE_CONFIG, IMAGE_CREDIT_UNIT, IMAGE_FEATURES, IMAGE_PUBLISHED, PNG_SIGNATURE, TEXT_FEATURES,
-  createWorkerFixture, featureConfig, imageConfig, origin, runsPath, stubFetch,
+  configuredAiWorkerRuntime, createWorkerFixture, featureConfig, imageConfig, origin, runsPath, stubFetch,
 } from "./helpers/ai-worker-fixture.mjs";
 import { withSetTimeoutHeld } from "./helpers/held-set-timeout.mjs";
-import { configuredAiWorkerRuntime } from "./helpers/configured-ai-worker.mjs";
 import { createMigratedLocalStorage } from "./helpers/local-d1-r2.mjs";
 
 const ALL_CONFIG = JSON.stringify({ mail: featureConfig(), seisaku: featureConfig(), youroku: featureConfig(), geki: featureConfig(), kotoba: featureConfig(), otayori: featureConfig(), denwa: featureConfig(), hiyari: featureConfig(), asobi: featureConfig(), hattatsu: featureConfig(), ehon: featureConfig() });

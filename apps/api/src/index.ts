@@ -890,7 +890,7 @@ const sendToResend: typeof fetch = (input, init) => fetch(input, init);
 export interface WorkerMailDelivery {
   readonly auth: AuthRuntimeOptions;
   readonly invitations?: AppServiceOptions["invitations"];
-  readonly configWarning?: "email_config_invalid";
+  readonly configProblem?: "delivery" | "invitation_origin";
 }
 
 const resendVerification: AuthRuntimeOptions = {
@@ -904,8 +904,8 @@ const resendInvitations: AppServiceOptions["invitations"] = {
 
 const RESEND_MAIL = {
   unconfigured: { auth: {} },
-  invalid: { auth: {}, configWarning: "email_config_invalid" },
-  verification_only: { auth: resendVerification, configWarning: "email_config_invalid" },
+  invalid: { auth: {}, configProblem: "delivery" },
+  invitation_origin_invalid: { auth: resendVerification, configProblem: "invitation_origin" },
   configured: { auth: resendVerification, invitations: resendInvitations },
 } as const satisfies Record<ResendConfig["kind"], WorkerMailDelivery>;
 
@@ -933,7 +933,7 @@ export function createWorker<MailKind extends string>(
     if (cached !== undefined) return cached;
     warnInvalidAiWorkerConfig(ai);
     const mail = mailDeliveries[kind];
-    if (mail.configWarning !== undefined) console.warn(JSON.stringify({ event: mail.configWarning }));
+    if (mail.configProblem !== undefined) console.warn(JSON.stringify({ event: "email_config_invalid", problem: mail.configProblem }));
     const created = createApp(mail.auth, {
       ...services,
       ...(mail.invitations === undefined ? {} : { invitations: mail.invitations }),

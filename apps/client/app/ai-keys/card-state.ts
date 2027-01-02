@@ -1,10 +1,9 @@
 import type { ShownAiKey, ShownAiKeySettings } from "@minori/contracts";
 
-export interface AiKeyCardState {
-  readonly attempt: number;
-  readonly load: "loading" | "loaded" | "failed";
-  readonly settings: ShownAiKeySettings | null;
-}
+export type AiKeyCardState = Readonly<{ attempt: number }> & (
+  | Readonly<{ load: "loading" | "failed"; settings: ShownAiKeySettings | null }>
+  | Readonly<{ load: "loaded"; settings: ShownAiKeySettings }>
+);
 
 export type AiKeyCardEvent =
   | Readonly<{ type: "reload" }>

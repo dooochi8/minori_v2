@@ -1,6 +1,6 @@
 import ts from "typescript";
 import { createProjectProgram, repositoryPathOf } from "./typescript-project.mjs";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, constInitializer, declarationOf, isFunctionLike, isTextLiteral, lineOf, memberName, outermostTransparentWrapper, resolveAlias, returnedExpressions, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, constInitializer, declarationOf, isFunctionLike, isNegation, isTextLiteral, lineOf, memberName, outermostTransparentWrapper, resolveAlias, returnedExpressions, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
@@ -68,7 +68,7 @@ function recoveryReader(checker, inTable) {
 
   function reading(condition) {
     const target = withoutTransparentWrappers(condition);
-    if (ts.isPrefixUnaryExpression(target) && target.operator === ts.SyntaxKind.ExclamationToken) return swapped(reading(target.operand));
+    if (isNegation(target)) return swapped(reading(target.operand));
     if (ts.isBinaryExpression(target)) {
       const { left, operatorToken: { kind }, right } = target;
       if (EQUALITY_OPERATORS.has(kind)) return comparison(left, right);

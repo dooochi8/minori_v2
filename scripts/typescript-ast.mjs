@@ -25,10 +25,15 @@ export function isFunctionLike(node) {
   return ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
 }
 
-export function exits(statement) {
-  if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return true;
-  return ts.isBlock(statement) && statement.statements.length > 0 && exits(statement.statements.at(-1));
+export function leavesBlock(statement) {
+  if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement) || ts.isBreakOrContinueStatement(statement)) return true;
+  if (ts.isIfStatement(statement)) return statement.elseStatement !== undefined && leavesBlock(statement.thenStatement) && leavesBlock(statement.elseStatement);
+  return ts.isBlock(statement) && statement.statements.length > 0 && leavesBlock(statement.statements.at(-1));
 }
+
+export const declaredName = (fn) => fn.name ?? (ts.isVariableDeclaration(fn.parent) || ts.isPropertyAssignment(fn.parent) ? fn.parent.name : undefined);
+
+export const isNullish = (type) => (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0;
 
 export function returnedExpressions(fn) {
   if (!fn.body) return [];
@@ -98,6 +103,10 @@ export function memberName(node) {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
   return ts.isElementAccessExpression(node) && isTextLiteral(node.argumentExpression) ? node.argumentExpression.text : null;
 }
+
+export const isNegation = (node) => ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken;
+
+export const isJoinedBy = (node, ...joiners) => ts.isBinaryExpression(node) && joiners.includes(node.operatorToken.kind);
 
 export function valueKey(expression) {
   const target = withoutTransparentWrappers(expression);

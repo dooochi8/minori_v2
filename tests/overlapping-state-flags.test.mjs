@@ -35,6 +35,10 @@ export function useAll(initial: Card) {
     useKeyedState<Panel>("key", { busy: false, sent: undefined }),
   ];
 }`,
+  otherShapes: `export type WithText = "idle" | { readonly kind: "ready"; readonly saving?: boolean } | { readonly kind: "failed" };
+export type Mapped = { readonly kind: "idle" } | ({ readonly kind: "ready" } & Record<"mappedSaving" | "mappedFailed", boolean>);
+export type OnlyTrue = { readonly kind: "idle" } | { readonly kind: "ready"; readonly saving: true | undefined; readonly failed: true | null };
+export type Props = { readonly kind: "link"; readonly busy?: boolean; readonly failed?: boolean } | { readonly kind: "button" };`,
   single: `import { useState } from "react";
 type Save =
   | { readonly kind: "ready"; readonly save: "idle" | "saving" | "failed"; readonly editable: boolean }
@@ -77,6 +81,10 @@ test("#432 の修正前の形（確認中・取り消し中・失敗を別々の
 
 test("kind のない状態も、useState・useReducer・useHandlerState・useKeyedState が持つなら止める（null・undefined を含む真偽値と、true だけの省略できる印も）", () => {
   assert.deepEqual(sampleLabels("held"), ["4:parallel-flags:loading:failed", "5:parallel-flags:saving:stale", "6:optional-flag:open", "7:parallel-flags:busy:sent"]);
+});
+
+test("文字列の混ざる union・写像型の欄・true だけで無いことを許す欄・部品の props の union も、1つの形に1件で止める", () => {
+  assert.deepEqual(sampleLabels("otherShapes"), ["1:optional-flag:saving", "2:parallel-flags:mappedSaving:mappedFailed", "3:parallel-flags:saving:failed", "4:parallel-flags:busy:failed"]);
 });
 
 test("真偽値が1つの形・決まった値の印・真偽値でない省略できる欄・状態でない型・別々の useState は通す", () => {

@@ -17,7 +17,8 @@ export const intersected = function (env: CloudflareBindings & Extra) { return e
 export class Settings {
   read(env: CloudflareBindings, name: string): string | null { return name === "from" ? env.AUTH_EMAIL_FROM ?? null : null; }
 }
-export const table = { from: (env: Cloudflare.Env, enabled: boolean) => (enabled ? env.AUTH_TRUSTED_ORIGIN : undefined) };`,
+export const table = { from: (env: Cloudflare.Env, enabled: boolean) => (enabled ? env.AUTH_TRUSTED_ORIGIN : undefined) };
+export function uploads(env: { readonly [K in "FILE_UPLOAD_FEATURES"]?: CloudflareBindings[K] } & Pick<CloudflareBindings, "FILE_UPLOAD_BUCKET_NAME">): string | void { if (env.FILE_UPLOAD_FEATURES) return env.FILE_UPLOAD_FEATURES; }`,
   separated: `type Config = { readonly kind: "unconfigured" } | { readonly kind: "invalid" } | { readonly kind: "configured"; readonly from: string };
 export function parse(env: CloudflareBindings): Config {
   const from: string | undefined = env.AUTH_EMAIL_FROM;
@@ -50,8 +51,8 @@ test("HIRANO-672 の修正前の形（AI の env の未設定と不正を undefi
   assert.deepEqual(sampleLabels("aiRuntimeBeforeFix"), ["1:readRuntime:undefined"]);
 });
 
-test("同じ意味の別の書き方（アロー関数・関数式・メソッド・表の中の関数、Pick・交差型・Cloudflare.Env、null）も止める", () => {
-  assert.deepEqual(sampleLabels("sameMeaning"), ["2:arrow:null", "3:intersected:undefined", "5:read:null", "7:from:undefined"]);
+test("同じ意味の別の書き方（アロー関数・関数式・メソッド・表の中の関数、Pick・交差型・Cloudflare.Env、null・void）も止める", () => {
+  assert.deepEqual(sampleLabels("sameMeaning"), ["2:arrow:null", "3:intersected:undefined", "5:read:null", "7:from:undefined", "8:uploads:void"]);
 });
 
 test("3つの状態を返す関数・何も返さない関数・DB を読む非同期の関数・env を受けない関数は通す", () => {

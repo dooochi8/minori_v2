@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, constInitializer, isAssignmentOperator, isFunctionLike, isTextLiteral, lineOf, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, SHORT_CIRCUIT_OPERATORS, bindingIdentifiers, constInitializer, isAssignmentOperator, isFunctionLike, isNegation, isTextLiteral, lineOf, memberName, moduleBindings, parseSource, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const READ_CALLS = new Set([
   "access", "accessSync", "createReadStream", "lstat", "lstatSync", "open", "openSync", "opendir", "opendirSync",
@@ -207,7 +207,7 @@ function missingCodeSide(checker) {
 
   function missingSide(condition) {
     const node = unwrap(condition);
-    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) return opposite(missingSide(node.operand));
+    if (isNegation(node)) return opposite(missingSide(node.operand));
     if (ts.isCallExpression(node) && ["includes", "has"].includes(memberName(node.expression))) {
       return isErrorCode(unwrap(node.arguments[0])) && isMissingCodes(node.expression.expression) ? "then" : null;
     }
@@ -411,7 +411,7 @@ function existenceRules(checker, { calledKey, callsAny, exists, reads }, flow, c
       const initializer = constInitializer(checker, node);
       return initializer === null ? null : absentSide(initializer);
     }
-    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) return opposite(absentSide(node.operand));
+    if (isNegation(node)) return opposite(absentSide(node.operand));
     return SHORT_CIRCUIT_OPERATORS.has(operatorOf(node)) ? absentSide(node.left) ?? absentSide(node.right) : null;
   }
 
