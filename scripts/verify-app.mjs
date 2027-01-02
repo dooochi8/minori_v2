@@ -13,7 +13,7 @@ import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInv
 import { playScenario } from "./drive-checks.mjs";
 import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseViewport, resolveScreen } from "./drive-devices.mjs";
-import { REJECTION_GRACE_MS, collectRejections, scenarioOutcome } from "./drive-rejections.mjs";
+import { REJECTION_GRACE_MS, collectRejections, exitWithoutAbandonedScenarios, scenarioOutcome } from "./drive-rejections.mjs";
 import { REMEASURE_RUNS, parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -667,7 +667,7 @@ async function openPage(browser, { contextOptions, recorder, coverage, initialSe
 }
 
 export function runScenario(name, options) {
-  return collectRejections(name, options.rejectionGraceMs ?? REJECTION_GRACE_MS, (rejections) => recordScenario(name, options, rejections));
+  return collectRejections(options.retakeOf ? `${name}（撮り直し）` : name, options.rejectionGraceMs ?? REJECTION_GRACE_MS, (rejections) => recordScenario(name, options, rejections));
 }
 
 async function recordScenario(name, options, rejections) {
@@ -764,12 +764,14 @@ async function recordScenario(name, options, rejections) {
   let failure = null;
   try {
     await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, AI_KEY_ATTEMPT_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
-    const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
-    const seed = (seedOptions) => createAccount(run, seedOptions);
-    const d1Helpers = scenarioD1Helpers(run);
+    const dataHelpers = rejections.untilFinished({
+      outbox: (kind, recipient) => latestOutboxUrl(run, kind, recipient),
+      seed: (seedOptions) => createAccount(run, seedOptions),
+      ...scenarioD1Helpers(run),
+    });
     await playScenario(page, {
       capture,
-      run: (checks) => rejections.whilePlaying(scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, outbox, seed, ...d1Helpers, note, options, ...checks })),
+      run: (checks) => rejections.whilePlaying(scenario.default({ page, context, run, login, signedInHome, logout, registerVerified, account, ...dataHelpers, note, options, ...checks })),
     });
     await coverage.finish();
   } catch (error) {
@@ -1245,5 +1247,5 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
-  });
+  }).finally(exitWithoutAbandonedScenarios);
 }

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 
+import { exitWithoutAbandonedScenarios } from "../../scripts/drive-rejections.mjs";
 import { runPaths, runScenarios } from "../../scripts/verify-app.mjs";
 
 const REJECTION_GRACE_MS = 200;
@@ -22,6 +23,7 @@ const d1 = http.createServer((request, response) => {
   response.end("[]");
 });
 await new Promise((resolve) => d1.listen(0, "127.0.0.1", resolve));
+d1.unref();
 await writeFile(paths.runFile, JSON.stringify({
   runId,
   git: { head: "test" },
@@ -33,3 +35,4 @@ await writeFile(paths.runFile, JSON.stringify({
 }));
 await runScenarios(scenarios, { "run-id": runId, startedAt: Date.now(), rejectionGraceMs: REJECTION_GRACE_MS });
 d1.close();
+exitWithoutAbandonedScenarios();

@@ -6,6 +6,7 @@ export const REJECTION_GRACE_MS = 35_000;
 
 const currentScenario = new AsyncLocalStorage();
 const owners = new WeakMap();
+let gaveUp = false;
 
 function collect(reason, promise) {
   const rejections = currentScenario.getStore();
@@ -28,6 +29,10 @@ function createRejections(name, graceMs) {
   const unhandled = new Map();
   let finished = false;
   let giveUp = () => undefined;
+  const giveUpOnHang = () => {
+    gaveUp = true;
+    giveUp(new Error(`どこも待っていない失敗のあと ${graceMs}ms たってもシナリオが終わらないので打ち切った`));
+  };
   return {
     add: (reason, promise) => {
       if (finished) {
@@ -35,13 +40,17 @@ function createRejections(name, graceMs) {
         process.exitCode = 1;
         return;
       }
-      unhandled.set(promise, reason);
-      setTimeout(() => {
-        if (unhandled.has(promise)) giveUp(new Error(`どこも待っていない失敗のあと ${graceMs}ms たってもシナリオが終わらないので打ち切った`));
-      }, graceMs).unref();
+      unhandled.set(promise, { reason, grace: setTimeout(giveUpOnHang, graceMs) });
     },
-    remove: (promise) => unhandled.delete(promise),
-    reasons: () => [...unhandled.values()],
+    remove: (promise) => {
+      clearTimeout(unhandled.get(promise)?.grace);
+      unhandled.delete(promise);
+    },
+    reasons: () => [...unhandled.values()].map(({ reason }) => reason),
+    untilFinished: (helpers) => Object.fromEntries(Object.entries(helpers).map(([helper, call]) => [helper, async (...args) => {
+      if (finished) throw new Error(`${name} は終わっている。残った処理から ${helper} を呼ぶと、次のシナリオのデータを変える`);
+      return call(...args);
+    }])),
     whilePlaying: (playing) => new Promise((resolve, reject) => {
       giveUp = reject;
       Promise.resolve(playing).then(resolve, reject);
@@ -49,6 +58,7 @@ function createRejections(name, graceMs) {
     finish: async () => {
       await nextTurn();
       finished = true;
+      for (const { grace } of unhandled.values()) clearTimeout(grace);
     },
   };
 }
@@ -63,6 +73,10 @@ export function collectRejections(name, graceMs, body) {
       await rejections.finish();
     }
   });
+}
+
+export function exitWithoutAbandonedScenarios() {
+  if (gaveUp) process.exit();
 }
 
 function describeUnhandled(reasons) {

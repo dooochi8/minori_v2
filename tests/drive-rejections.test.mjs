@@ -93,7 +93,30 @@ test("待っていない失敗のあとに終わらないシナリオは、猶�
     passes: PASSES,
   });
   assert.match(child.stdout, /シナリオ 2 本: 成功 1 \/ 失敗 1/u, child.stderr);
+  assert.equal(child.status, 1, child.stderr);
   assert.match(judged("never-ends").result.error, /^Error: どこも待っていない失敗のあと 200ms たってもシナリオが終わらないので打ち切った[^]+waitForResponse: Timeout 10ms exceeded/u);
+});
+
+test("打ち切ったシナリオに残った処理は、次のシナリオの D1 に触れられず、全体の終了も止めない", async (t) => {
+  const { child, judged } = await runSuite(t, {
+    "keeps-looping": `async ({ page, grantOperator }) => {
+      page.waitForResponse(() => false, { timeout: 10 });
+      await new Promise((resolve) => { globalThis.nextScenarioStarted = resolve; });
+      globalThis.lateWrite = await grantOperator({ email: "a@example.invalid" }).then(() => "書けた", (error) => error.message);
+      while (true) ${sleep(20)}
+    }`,
+    "next-scenario": `async ({ step, expect, grantOperator }) => {
+      await grantOperator({ email: "b@example.invalid" });
+      globalThis.nextScenarioStarted();
+      ${sleep(50)}
+      expect(globalThis.lateWrite.includes("keeps-looping.mjs は終わっている"), globalThis.lateWrite);
+      await step("ログイン");
+    }`,
+  });
+  assert.equal(child.signal, null);
+  assert.equal(child.status, 1, child.stderr);
+  assert.match(child.stdout, /シナリオ 2 本: 成功 1 \/ 失敗 1/u, child.stderr);
+  assert.equal(judged("next-scenario").result.status, "passed");
 });
 
 test("先に失敗した応答待ちを後から待てば、猶予を過ぎても待っていない失敗に数えない", async (t) => {
