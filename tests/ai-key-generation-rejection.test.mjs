@@ -9,9 +9,10 @@ register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 installMinDom();
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-route.mjs");
-const { useState } = await import("../apps/client/node_modules/react/index.js");
+const { createElement, useState } = await import("../apps/client/node_modules/react/index.js");
 const { useTextGeneration } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
+const { ExternalAiConsentStandingContext } = await import("../apps/client/dist/types/app/consent/external-ai-standing.js");
 const { imageRefusalMessage } = await import("../apps/client/dist/types/app/image-generation/copy.js");
 
 const SCOPE = { organizationId: "garden-1", userId: "user-1" };
@@ -34,7 +35,8 @@ async function openGeneration(featureId, answerRun, { initialStop = null, listed
   const { useGeneration } = GENERATIONS[featureId] ?? { useGeneration: useTextGeneration };
   const seen = { rechecks: 0 };
   const observe = (next) => Object.assign(seen, next);
-  function Screen() {
+  const Screen = () => createElement(ExternalAiConsentStandingContext, { value: "granted" }, createElement(Generation));
+  function Generation() {
     const [gardenStop, setGardenStop] = useState(initialStop);
     const generation = useGeneration({ ...SCOPE, featureId, gardenStop, onGardenStopped: () => { observe({ rechecks: seen.rechecks + 1 }); } });
     observe({ generation, setGardenStop });

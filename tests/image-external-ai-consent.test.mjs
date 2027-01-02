@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { EXTERNAL_AI_CONSENT_REQUIRED_CODE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE } from "../packages/contracts/dist/index.js";
+import { GARDEN, USER, json } from "./helpers/text-app-server.mjs";
+
+const { APPS, button, byId, findAll, messages, open, passInputCheck, press, submitForm, waitUntil } = await import("./helpers/text-compose-screen.mjs");
+const { externalAiConsentRecord } = await import("./helpers/garden-route.mjs");
+const { default: Nurie } = await import("../apps/client/dist/types/app/routes/nurie.js");
+const { default: Illust } = await import("../apps/client/dist/types/app/routes/illust.js");
+
+const ALLOW = "許可してAIを使う";
+const CONFIRM_AGAIN = "もう一度確認する";
+const NEEDED_NOTE = `${EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE}上の「${ALLOW}」を押すと、入力した内容を残したまま生成できます。`;
+const UNCONFIRMED_NOTE = `外部のAI事業者へ送る許可を確認できません。上の「${CONFIRM_AGAIN}」から確かめてください。入力した内容は残ります。`;
+const SCREENS = [
+  { Screen: Nurie, featureId: "nurie", generated: {}, inputs: { "nurie-theme": "ぞう", "nurie-target-age": "3〜4歳" }, sent: { theme: "ぞう", target_age: "3〜4歳" }, name: "ぬりえ" },
+  { Screen: Illust, featureId: "illust", generated: {}, inputs: { "illust-content": "園庭の大きな木", "illust-style": "やわらかい水彩" }, sent: { content: "園庭の大きな木", style: "やわらかい水彩" }, name: "イラスト" },
+];
+const FAILED_RUN = { status: "failed", outcome: { kind: "failed", code: "PROVIDER_FAILED" }, artifact_ids: [], result: null, updated_at: "2026-12-30T00:00:00.000Z", input: null };
+const OPENED_RUNS = [
+  { opened: "終わった実行", generate: ({ name }) => `別の${name}を生成`, sent: { parent_run_id: "run-9" } },
+  { opened: "見つからない実行", generate: ({ name }) => `${name}を生成`, sent: {}, run: () => json({ error: { code: "RUN_NOT_FOUND" } }, 404) },
+];
+const search = `?runId=run-9&organizationId=${GARDEN}`;
+
+const NOT_ALLOWED = () => json({ consents: [] });
+const ALLOWED = () => json({ consents: [externalAiConsentRecord(USER)] });
+const RECORDED = () => json(externalAiConsentRecord(USER), 201);
+const UNREADABLE = () => json({}, 503);
+
+const disabled = (element) => element.getAttribute("disabled") !== null;
+
+async function openRun(app, { run, ...answers }) {
+  const consent = { list: NOT_ALLOWED, record: RECORDED, ...answers };
+  const view = await open(app, {
+    search,
+    prepare: (server) => {
+      server.runOverrides = FAILED_RUN;
+      server.intercept = ({ method, path }) => {
+        if (path === "/consents") return method === "POST" ? consent.record() : consent.list();
+        return path === "/ai-runs/run-9" ? run?.() : undefined;
+      };
+    },
+  });
+  assert.ok(await waitUntil(() => !disabled(button(view.container, "確認へ進む"))), "開いた実行を読み終えるはず");
+  return { ...view, consent };
+}
+
+const sendButton = ({ container }, { featureId }) => findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("aria-describedby") === `${featureId}-generation-note`)[0];
+const note = ({ container }, { featureId }) => byId(container, `${featureId}-generation-note`).textContent;
+const written = ({ container }, { inputs }) => Object.fromEntries(Object.keys(inputs).map((id) => [id, byId(container, id)?.value]));
+const runPosts = ({ server }) => server.requests.filter(({ path }) => path.endsWith("/ai-runs")).map(({ body }) => body);
+const shows = async (view, app, label) => assert.ok(await waitUntil(() => sendButton(view, app)?.textContent === label), `「${label}」が出るはず: ${sendButton(view, app)?.textContent}`);
+const assertHeld = async (view, app, { label, guide }) => {
+  await shows(view, app, label);
+  assert.equal(disabled(sendButton(view, app)), true, "許可がまだの間は、生成ボタンを押せない");
+  assert.equal(note(view, app), guide);
+  await submitForm(view.container);
+  assert.deepEqual(runPosts(view), [], "許可がまだの間は、受付へ送らない");
+  assert.deepEqual(written(view, app), app.inputs);
+};
+
+for (const app of SCREENS) {
+  const needed = { label: `${app.name}を生成（許可が必要）`, guide: NEEDED_NOTE };
+
+  for (const { opened, generate, sent, run } of OPENED_RUNS) {
+    test(`${app.featureId}：${opened}の URL で許可がまだなら、同じ画面の「${ALLOW}」を案内し、許可したら書いた入力のまま生成できる`, async () => {
+      const view = await openRun(app, { run });
+      try {
+        assert.ok(await waitUntil(() => button(view.container, ALLOW) !== undefined));
+        await passInputCheck(view, app);
+        await assertHeld(view, app, needed);
+
+        await press(button(view.container, ALLOW));
+        await shows(view, app, generate(app));
+        assert.equal(button(view.container, ALLOW), undefined);
+        assert.deepEqual(written(view, app), app.inputs, "許可しても、書いた入力は消えない");
+        assert.equal(disabled(sendButton(view, app)), false, "確認をやり直さずに生成できる");
+        await submitForm(view.container);
+        assert.deepEqual(runPosts(view), [{ feature_id: app.featureId, input: app.sent, file_ids: [], ...sent }]);
+      } finally {
+        view.unmount();
+      }
+    });
+  }
+
+  test(`${app.featureId}：許可を記録できなかったときは、入力を残したまま、もう一度許可できる`, async () => {
+    const view = await openRun(app, { record: UNREADABLE });
+    try {
+      assert.ok(await waitUntil(() => button(view.container, ALLOW) !== undefined));
+      await passInputCheck(view, app);
+      await press(button(view.container, ALLOW));
+      assert.ok(await waitUntil(() => messages(view.container, "alert").includes("許可を記録できませんでした。時間をおいて再度お試しください。")));
+      await assertHeld(view, app, needed);
+
+      view.consent.record = RECORDED;
+      await press(button(view.container, ALLOW));
+      await shows(view, app, `別の${app.name}を生成`);
+      assert.deepEqual(written(view, app), app.inputs);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${app.featureId}：許可の記録を読めないときは「${CONFIRM_AGAIN}」を案内し、読めたら入力のまま生成できる`, async () => {
+    const view = await openRun(app, { list: UNREADABLE });
+    try {
+      assert.ok(await waitUntil(() => button(view.container, CONFIRM_AGAIN) !== undefined));
+      await passInputCheck(view, app);
+      await assertHeld(view, app, { label: `${app.name}を生成（許可が未確認）`, guide: UNCONFIRMED_NOTE });
+
+      view.consent.list = ALLOWED;
+      await press(button(view.container, CONFIRM_AGAIN));
+      await shows(view, app, `別の${app.name}を生成`);
+      assert.deepEqual(written(view, app), app.inputs);
+      assert.equal(disabled(sendButton(view, app)), false);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${app.featureId}：許可を確かめている間は、生成できるか確認中と伝えて送らない`, async () => {
+    const view = await openRun(app, { list: () => new Promise(() => undefined) });
+    try {
+      await passInputCheck(view, app);
+      await assertHeld(view, app, { label: "生成できるか確認中…", guide: "生成できるか確認しています。" });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test(`${app.featureId}：開いている間に別のタブで許可を取り消したときは、許可のボタンが画面にないので、開き直しを案内する`, async () => {
+    const view = await openRun(app, { list: ALLOWED });
+    try {
+      await shows(view, app, `別の${app.name}を生成`);
+      await passInputCheck(view, app);
+      view.server.acceptRun = () => json({ code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE }, 403);
+      await submitForm(view.container);
+      assert.ok(await waitUntil(() => view.container.textContent.includes("画面を開き直して許可してから、もう一度お試しください。")));
+      assert.equal(button(view.container, ALLOW), undefined);
+      assert.deepEqual(written(view, app), app.inputs);
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
+test("文章の作成画面：実行の URL で書いた入力は、許可しても消えない", async () => {
+  const app = APPS["製作レシピ"];
+  const view = await openRun(app, {});
+  try {
+    assert.ok(await waitUntil(() => button(view.container, ALLOW) !== undefined));
+    await passInputCheck(view, app);
+    await press(button(view.container, ALLOW));
+    assert.ok(await waitUntil(() => button(view.container, ALLOW) === undefined));
+    assert.deepEqual(written(view, app), app.inputs);
+  } finally {
+    view.unmount();
+  }
+});

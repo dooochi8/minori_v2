@@ -7,6 +7,7 @@ import {
 import { useState, type ReactNode } from "react";
 
 import { useKeyedSubscription } from "../platform/use-keyed-subscription.js";
+import { ExternalAiConsentStandingContext } from "./external-ai-standing.js";
 import {
   fetchConsents,
   formatConsentDate,
@@ -99,17 +100,9 @@ export function ExternalAiConsentGate({
     }
   }
 
-  if (state.kind === "granted") {
-    return (
-      <>
-        {state.justRecorded ? <p className="sr-only" role="status">外部のAI事業者へ送る許可を記録しました。</p> : null}
-        {children}
-      </>
-    );
-  }
-
   return (
-    <>
+    <ExternalAiConsentStandingContext value={state.kind}>
+      {state.kind === "granted" && state.justRecorded ? <p className="sr-only" role="status">外部のAI事業者へ送る許可を記録しました。</p> : null}
       {state.kind === "loading" ? <p className="form-message" role="status">外部のAI事業者へ送る許可を確認しています…</p> : null}
       {state.kind === "unavailable" ? (
         <div className="external-ai-consent" role="alert">
@@ -131,8 +124,8 @@ export function ExternalAiConsentGate({
           </button>
         </section>
       ) : null}
-      {savedResultOpen ? children : null}
-    </>
+      {state.kind === "granted" || savedResultOpen ? children : null}
+    </ExternalAiConsentStandingContext>
   );
 }
 
