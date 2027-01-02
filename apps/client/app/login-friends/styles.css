@@ -1,0 +1,97 @@
+.login-friends { --friends-gaze: translate(5px, 1px); position: relative; width: 100%; max-width: 25rem; margin: calc(var(--space-6) * -1) auto var(--space-4); aspect-ratio: 20 / 11; container-type: inline-size; pointer-events: none; user-select: none; }
+
+.login-friends__ground { position: absolute; inset: auto 0 0; height: 17%; border-radius: var(--radius-round); background: var(--color-friend-ground); }
+
+.login-friend { position: absolute; bottom: 7%; width: 24%; overflow: visible; }
+.login-friend[data-friend="nashi"] { --friend-skin: var(--color-friend-nashi); --friend-order: 1; left: 3%; bottom: 8%; }
+.login-friend[data-friend="donguri"] { --friend-skin: var(--color-friend-donguri); --friend-order: 3; left: 20%; bottom: 4%; width: 21%; }
+.login-friend[data-friend="kaki"] { --friend-skin: var(--color-friend-kaki); --friend-order: 0; left: 35%; bottom: 3%; width: 31%; }
+.login-friend[data-friend="mame"] { --friend-skin: var(--color-friend-mame); --friend-order: 2; left: 61%; bottom: 4%; width: 22%; }
+.login-friend[data-friend="ichigo"] { --friend-skin: var(--color-friend-ichigo); --friend-order: 4; left: 76%; bottom: 8%; width: 22%; }
+
+.login-friend__skin { fill: var(--friend-skin); }
+.login-friend__leaf { fill: var(--color-friend-leaf); }
+.login-friend__cap { fill: var(--color-friend-cap); }
+.login-friend__stem { fill: none; stroke: var(--color-friend-cap); stroke-width: 4; stroke-linecap: round; }
+.login-friend__seed { fill: none; stroke: var(--color-friend-glint); stroke-width: 2.6; stroke-linecap: round; opacity: 0.75; }
+.login-friend__cheek { fill: var(--color-friend-blush); opacity: 0.55; }
+.login-friend__eye { fill: var(--color-friend-face); }
+.login-friend__glint { fill: var(--color-friend-glint); }
+.login-friend__line { fill: none; stroke: var(--color-friend-face); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.login-friend__shadow { fill: var(--color-friend-face); opacity: 0.12; }
+
+.login-friend__figure { transform-box: fill-box; transform-origin: 50% 100%; transition: rotate var(--motion-slow) var(--ease-spring); animation: login-friend-arrive var(--motion-friend-hop) var(--ease-out) calc(var(--friend-order) * var(--motion-stagger)) backwards; }
+.login-friend__face { transition: transform var(--motion-slow) var(--ease-out); }
+.login-friend__blink { animation: login-friend-blink var(--motion-friend-idle) var(--ease-in-out) calc(var(--friend-order) * -0.37 * var(--motion-friend-idle)) infinite; }
+.login-friend__beam { opacity: 0; animation: login-friend-beam var(--motion-friend-idle) var(--ease-in-out) calc(var(--friend-order) * -0.37 * var(--motion-friend-idle)) infinite; }
+
+.login-friends:is([data-mood="watching"], [data-mood="hiding"], [data-mood="sending"]) .login-friend__face { transform: var(--friends-gaze); }
+.login-friends[data-mood="delighted"] .login-friend__figure { animation: login-friend-arrive var(--motion-friend-hop) var(--ease-out) calc(var(--friend-order) * var(--motion-stagger)) backwards, login-friend-jump var(--motion-friend-hop) var(--ease-out) calc(var(--friend-order) * var(--motion-stagger)); }
+.login-friends[data-mood="puzzled"] .login-friend__figure { rotate: 6deg; }
+.login-friends[data-mood="puzzled"] .login-friend:nth-of-type(even) .login-friend__figure { rotate: -6deg; }
+
+.login-friends__bubble { position: absolute; top: 10%; left: 54%; padding: 0.45em 0.95em; display: grid; border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-surface); box-shadow: var(--shadow-card); font-family: var(--font-heading); font-size: var(--font-size-support); font-size: min(var(--font-size-minor-title), 5.6cqi); font-weight: var(--font-weight-heading); line-height: 1.4; white-space: nowrap; transform-origin: 20% 120%; animation: login-friends-pop var(--motion-slow) var(--ease-spring) backwards; }
+.login-friends__bubble::after { content: ""; position: absolute; bottom: -0.2em; left: 1.3em; width: 0.7em; height: 0.7em; background: inherit; rotate: 45deg; }
+.login-friends__words { grid-area: 1 / 1; z-index: 1; text-align: center; }
+.login-friends__words--first { animation: login-friends-take-turns var(--motion-friend-greeting) var(--ease-in-out) infinite; }
+.login-friends__words--second { opacity: 0; animation: login-friends-take-turns var(--motion-friend-greeting) var(--ease-in-out) calc(var(--motion-friend-greeting) / -2) infinite; }
+
+.login-friends__bit { position: absolute; background: var(--color-friend-sky); animation: login-friends-drift var(--motion-friend-greeting) var(--ease-in-out) infinite alternate; }
+.login-friends__bit[data-bit="star"] { top: 27%; left: 40%; width: 4.4%; aspect-ratio: 1; clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%); }
+.login-friends__bit[data-bit="dot"] { top: 12%; left: 46%; width: 2.4%; aspect-ratio: 1; border-radius: var(--radius-round); animation-delay: calc(var(--motion-friend-greeting) / -3); }
+.login-friends__bit[data-bit="cloud"] { top: 15%; left: 23%; width: 12.8%; aspect-ratio: 3; border-radius: var(--radius-pill); animation-delay: calc(var(--motion-friend-greeting) / -2); }
+.login-friends[data-mood="resting"] .login-friends__bubble { animation-delay: var(--motion-slow); }
+.login-friends:not([data-mood="resting"]) .login-friends__bit { animation-play-state: paused; }
+
+@keyframes login-friend-arrive {
+  0% { opacity: 0; transform: translateY(30%) scale(0.7, 0.5); }
+  45% { opacity: 1; transform: translateY(-16%) scale(0.94, 1.08); }
+  70% { transform: translateY(0) scale(1.08, 0.9); }
+  86% { transform: translateY(0) scale(0.98, 1.03); }
+}
+
+@keyframes login-friend-jump {
+  20% { transform: scale(1.08, 0.88); }
+  50% { transform: translateY(-20%) scale(0.95, 1.07); }
+  78% { transform: translateY(0) scale(1.07, 0.9); }
+}
+
+@keyframes login-friend-blink {
+  0%, 30% { transform: none; opacity: 1; }
+  31.5% { transform: scaleY(0.1); }
+  33%, 69.9% { transform: none; opacity: 1; }
+  70%, 89.9% { opacity: 0; }
+  90% { opacity: 1; }
+}
+
+@keyframes login-friend-beam {
+  0%, 69.9% { opacity: 0; }
+  70%, 89.9% { opacity: 1; }
+  90%, 100% { opacity: 0; }
+}
+
+@keyframes login-friends-pop {
+  from { opacity: 0; transform: scale(0.8); }
+}
+
+@keyframes login-friends-appear {
+  from { opacity: 0; }
+}
+
+@keyframes login-friends-take-turns {
+  0%, 46%, 100% { opacity: 1; }
+  50%, 96% { opacity: 0; }
+}
+
+@keyframes login-friends-drift {
+  to { transform: translate(0.5rem, -0.4rem); }
+}
+
+@media (max-width: 800px) {
+  .login-friends { --friends-gaze: translate(0, 5px); max-width: 16rem; margin: max((var(--space-6) + var(--space-5)) * -1, -20%) auto 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-friends__bubble { animation: login-friends-appear var(--motion-slow) var(--ease-out) backwards; }
+  .login-friend__figure, .login-friend__blink, .login-friend__beam, .login-friends[data-mood="delighted"] .login-friend__figure, .login-friends__words--first, .login-friends__words--second, .login-friends__bit { animation: none; }
+}

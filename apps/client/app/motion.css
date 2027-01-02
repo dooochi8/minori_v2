@@ -7,6 +7,9 @@
   --motion-stagger: 60ms;
   --motion-shimmer: 1.4s;
   --motion-notice-hold: 4s;
+  --motion-friend-hop: 640ms;
+  --motion-friend-idle: 6s;
+  --motion-friend-greeting: 8s;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
