@@ -1,6 +1,6 @@
 import { contrastRatio } from "./contrast.mjs";
 
-const HIDE_TEXT = (selector) => `${selector}, ${selector} * { color: transparent !important; text-decoration-color: transparent !important; }`;
+const HIDE_TEXT = (selector) => `${selector}, ${selector} * { color: transparent !important; text-decoration-color: transparent !important; } .app-nav, .skip-link { visibility: hidden !important; }`;
 
 async function textLines(surface) {
   return surface.evaluate((root) => {

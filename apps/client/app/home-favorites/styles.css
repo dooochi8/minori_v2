@@ -1,20 +1,20 @@
-.home-favorites__status { margin: 0 0 0.75rem; color: var(--app-muted); font-size: 0.875rem; line-height: 1.6; }
+.home-favorites__status { margin: 0 0 var(--space-3); color: var(--app-muted); font-size: var(--font-size-support); line-height: 1.6; }
 .home-favorites__status:empty { margin: 0; }
-.home-favorites__status[data-tone] { padding: 0.625rem 1rem; border-radius: var(--radius-control); font-weight: 700; }
+.home-favorites__status[data-tone] { padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); font-weight: 700; }
 .home-favorites__status[data-tone="warn"] { color: var(--color-warn-ink); background: var(--color-warn-bg); }
 .home-favorites__status[data-tone="error"] { color: var(--color-err-ink); background: var(--color-err-bg); }
 .ai-app-card .home-favorite { display: contents; }
-.ai-app-card .home-favorite button { min-height: 2.75rem; min-width: 2.75rem; padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--color-ink); background: transparent; box-shadow: none; font-size: var(--font-size-note); font-weight: 700; }
-.ai-app-card .home-favorite__toggle { width: auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+.ai-app-card .home-favorite button { min-height: 2.75rem; min-width: 2.75rem; border-radius: var(--radius-pill); color: var(--color-ink); background: transparent; box-shadow: none; font-size: var(--font-size-note); font-weight: 700; }
+.ai-app-card .home-favorite__toggle { width: auto; padding: 0 var(--space-3); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
 .home-favorite__toggle .line-icon { transition: transform var(--motion-slow) var(--ease-spring); }
 .home-favorite__toggle:active:not(:disabled, [aria-disabled="true"]) .line-icon { transform: scale(0.7); }
 .ai-app-card .home-favorite__toggle[aria-pressed="true"] { color: var(--color-accent-ink); }
 .ai-app-card .home-favorite__order { width: 100%; display: flex; justify-content: end; gap: var(--space-2); }
-.ai-app-card .home-favorite__move { border: 1px solid var(--color-control-line); }
+.ai-app-card .home-favorite__move { padding: 0 var(--space-3); border: 1px solid var(--color-control-line); }
 .ai-app-card .home-favorite button:is(:hover, :active):not([aria-disabled="true"]) { background: var(--color-surface-soft); }
 
 @media (max-width: 32rem) {
-  .ai-app-card .home-favorite button.home-favorite__toggle { padding-inline: var(--space-1); }
+  .ai-app-card .home-favorite__toggle { padding-inline: var(--space-1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

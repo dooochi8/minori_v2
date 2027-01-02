@@ -1,7 +1,7 @@
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { AI_APPS } from "../app-shell-model";
-import { HOME_AI_NOTICE_TONE, HOME_APP_READINESS_LABEL, homeAiStatus, homeAppAction } from "../home-ai-status";
+import { HOME_APP_READINESS_LABEL, homeAiStatus } from "../home-ai-status";
 import { useFeatureAvailability } from "../feature-availability-hooks";
 import { useGardens } from "../garden-hooks";
 import { GardenApplicationEntry } from "../garden-applications/components";
@@ -9,7 +9,7 @@ import { GardenSelector } from "../garden-selector";
 import { usePlainGardenChoice } from "../plain-garden-choice";
 import { motion } from "motion/react";
 import { useRef } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { ScreenLink } from "../screen-transition";
 import { useFocusOnChange } from "../platform/use-focus-on-change";
 import { usePrefersReducedMotion } from "../platform/use-prefers-reduced-motion";
@@ -19,12 +19,15 @@ import { LineIcon, StrokeIcon } from "../line-icon";
 import { FavoriteControls, HomeFavoritesStatus, favoriteControlId, type FavoriteControl } from "../home-favorites/components";
 import { useHomeFavorites } from "../home-favorites/hooks";
 import { orderHomeApps, type MoveDirection } from "../home-favorites/model";
+import { HOME_NOTICE_TITLE_ID, HomeNotice } from "../home-notice/components";
 import { HomeQuickApps } from "../home-quick/components";
 import { HomeRecentRuns } from "../home-recent-runs/components";
-import { HomeWeekCard } from "../home-week/components";
+import { homeHistoryView } from "../home-history";
+import { HomeWeekCard, HomeWeekPanel } from "../home-week/components";
 import { useAiRunHistory } from "../ai-results/hooks";
 import { NO_AI_RUN_HISTORY_FILTER } from "../ai-results/model";
 import { EASE_OUT, MOTION_SLOW_SECONDS } from "../motion-tokens";
+import { userInitial } from "../user-initial";
 import type { Core6FeatureId } from "@minori/contracts";
 import "../file-upload/styles.css";
 import "../home-favorites/styles.css";
@@ -67,10 +70,8 @@ export default function Home() {
   const reduceMotion = usePrefersReducedMotion();
   const slideOnReorder = !reduceMotion && favorites.state.kind === "ready";
   const appOrder = aiStatus.apps.map(({ app }) => app.id).join(",");
-  const quickApps = aiStatus.apps.flatMap(({ app, readiness }) => {
-    const action = homeAppAction(app, readiness);
-    return action.kind === "open" ? [{ ...app, href: action.href }] : [];
-  });
+  const quickApps = aiStatus.apps.flatMap(({ app, action }) => action.kind === "open" ? [{ ...app, href: action.href }] : []);
+  const historyView = homeHistoryView(history.state);
   const favoritesSaving = favorites.state.kind === "ready" && favorites.state.saving;
   useFocusOnChange(`${favorites.favorites.join(",")}|${String(favoritesSaving)}`, () => {
     const target = focusAfterReorder.current;
@@ -89,7 +90,7 @@ export default function Home() {
     if (!focusAfterRetry.current || features.retrying) return null;
     focusAfterRetry.current = false;
     if (aiStatus.notice?.kind === "status_failed") return null;
-    return document.getElementById(aiStatus.notice === null ? "apps-title" : "home-ai-notice-title");
+    return document.getElementById(aiStatus.notice === null ? "apps-title" : HOME_NOTICE_TITLE_ID);
   });
   const retryFeatures = () => {
     if (features.retrying) return;
@@ -109,7 +110,7 @@ export default function Home() {
       onUserAction={session.recordActivity}
     >
       <section className="home-hero" aria-labelledby="home-title">
-        <span className="home-hero__avatar" aria-hidden="true">{session.state.session.user.name.slice(0, 1)}</span>
+        <span className="home-hero__avatar" aria-hidden="true">{userInitial(session.state.session.user.name)}</span>
         <div>
           <h1 id="home-title"><PhraseText phrases={["おかえり", "なさい。"]} /><span className="home-hero__name">{session.state.session.user.name}</span></h1>
           <p className="home-hero__lead">保育のことばとアイデアを、ひとつずつ育てる場所です。</p>
@@ -124,28 +125,17 @@ export default function Home() {
       />
 
       <div className="home-bento">
-        {gardenId === null ? null : <HomeWeekCard history={history.state} />}
-        <HomeQuickApps apps={quickApps} />
+        {gardens.state.kind === "loading" ? <HomeWeekPanel view={{ kind: "loading" }} /> : gardenId === null ? null : <HomeWeekCard history={historyView} />}
+        <HomeQuickApps apps={quickApps} ordered={favorites.state.kind !== "loading"} />
         <div className="home-side">
-          <div className="home-notice" role="status">
-            {aiStatus.notice === null ? null : (
-              <div className="home-notice__body" data-tone={HOME_AI_NOTICE_TONE[aiStatus.notice.kind]}>
-                <strong id="home-ai-notice-title" tabIndex={-1}>{aiStatus.notice.title}</strong>
-                <p>{aiStatus.notice.body}</p>
-                {aiStatus.notice.kind === "status_failed" ? (
-                  <button type="button" aria-disabled={features.retrying} onClick={retryFeatures}>{features.retrying ? "確認しています…" : "もう一度確認する"}</button>
-                ) : null}
-                {aiStatus.notice.links.map(({ label, path }) => <Link key={path} className="home-notice__link" to={path}>{label}</Link>)}
-              </div>
-            )}
-          </div>
+          <HomeNotice notice={aiStatus.notice} retrying={features.retrying} onRetry={retryFeatures} />
           <section className="card home-prep" aria-labelledby="image-prep-title">
             <span className="home-prep__icon" aria-hidden="true"><LineIcon name="illust" /></span>
             <h2 id="image-prep-title">画像の準備</h2>
             <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
             <ScreenLink className="file-upload-home-link" to="/image-prep" transition="forward">画像を準備する<OpenArrow /></ScreenLink>
           </section>
-          {gardenId === null ? null : <HomeRecentRuns history={history.state} onRetry={history.refresh} />}
+          {gardenId === null ? null : <HomeRecentRuns history={historyView} onRetry={history.refresh} />}
         </div>
         <section className="app-section home-apps" aria-labelledby="apps-title">
           <div className="section-heading">
@@ -156,8 +146,7 @@ export default function Home() {
           </div>
           <HomeFavoritesStatus state={favorites.state} />
           <div className="ai-app-grid">
-            {aiStatus.apps.map(({ app, readiness }) => {
-              const action = homeAppAction(app, readiness);
+            {aiStatus.apps.map(({ app, readiness, action }) => {
               return (
                 <motion.div
                   className="ai-app-grid__cell"

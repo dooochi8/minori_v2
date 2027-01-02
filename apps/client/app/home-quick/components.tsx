@@ -8,7 +8,7 @@ import { ScreenLink } from "../screen-transition";
 
 export type QuickApp = HomeApp & Readonly<{ href: string }>;
 
-export const QUICK_APPS_PER_ROW = 4;
+const QUICK_APPS_PER_ROW = 4;
 
 function QuickTiles({ apps }: { readonly apps: readonly QuickApp[] }) {
   return (
@@ -25,25 +25,40 @@ function QuickTiles({ apps }: { readonly apps: readonly QuickApp[] }) {
   );
 }
 
-export function HomeQuickApps({ apps }: { readonly apps: readonly QuickApp[] }) {
+function QuickPlaceholders() {
+  return (
+    <ul className="home-quick__row" aria-hidden="true">
+      {Array.from({ length: QUICK_APPS_PER_ROW }, (_, index) => (
+        <li key={index}>
+          <span className="home-quick__app">
+            <span className="home-quick__icon skeleton" />
+            <span className="home-quick__name home-quick__name--placeholder skeleton" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function HomeQuickApps({ apps, ordered }: { readonly apps: readonly QuickApp[]; readonly ordered: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const moreId = useId();
   const first = apps.slice(0, QUICK_APPS_PER_ROW);
   const more = apps.slice(QUICK_APPS_PER_ROW, QUICK_APPS_PER_ROW * 2);
   if (first.length === 0) return null;
   return (
-    <section className="home-quick" aria-labelledby="home-quick-title">
+    <section className="home-quick" aria-labelledby="home-quick-title" aria-busy={!ordered}>
       <div className="home-quick__heading">
         <h2 id="home-quick-title">すぐ使う</h2>
-        {more.length === 0 ? null : (
+        {more.length === 0 || !ordered ? null : (
           <button type="button" className="home-quick__toggle" aria-expanded={expanded} aria-controls={moreId} onClick={() => setExpanded((shown) => !shown)}>
             {expanded ? "とじる" : "もっと見る"}
             <StrokeIcon className="home-quick__chevron" d="M6 9.5l6 6 6-6" />
           </button>
         )}
       </div>
-      <QuickTiles apps={first} />
-      {more.length === 0 ? null : (
+      {ordered ? <QuickTiles apps={first} /> : <QuickPlaceholders />}
+      {more.length === 0 || !ordered ? null : (
         <div className="home-quick__more" id={moreId} data-expanded={expanded} inert={!expanded}>
           <QuickTiles apps={more} />
         </div>

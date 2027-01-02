@@ -30,7 +30,7 @@ export default async function homeSignedIn({ page, step, login, signedInHome, ac
   for (const feature of features) {
     await page.locator(`.ai-app-card--${feature.id} .ai-app-card__status`).filter({ hasText: expectedLabel(feature) }).waitFor();
   }
-  const notice = page.locator(".home-notice");
+  const notice = page.locator('.home-notice[role="status"]');
   const text = (await notice.innerText()).trim();
   expect(!/接続準備中/u.test(text), `固定の告知文が残っている: ${text}`);
   if (!user.garden) {

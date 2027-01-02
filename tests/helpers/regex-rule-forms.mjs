@@ -229,6 +229,21 @@ Object.assign(REGEX_RULE_FORMS, {
       大文字: ".card { BOX-SHADOW: 0 1px 2px var(--app-line); }",
     },
   },
+  "raw-css-spacing": {
+    lineLimit: LINE_LIMIT,
+    family: "CSS の値",
+    bad: {
+      padding: ".card { padding: 0 1.1rem; }",
+      片側の論理: ".card { margin-block-start: 6px; }",
+      負の値: ".card { margin-top: -0.5rem; }",
+      gap: ".card { row-gap: .35em; }",
+      文字の大きさ: ".note { font-size: 13px; }",
+      font_のショートハンド: ".note { font: 700 13px/1.4 var(--font-body); }",
+      トークンと生の値: ".card { padding: var(--space-2) 10px; }",
+      calc: ".card { padding-inline-end: calc(var(--space-2) + 2px); }",
+      大文字: ".card { PADDING: 4PX; }",
+    },
+  },
   "css-token-definition": {
     family: "CSS の値",
     bad: {

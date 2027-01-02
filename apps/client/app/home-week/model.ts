@@ -4,19 +4,25 @@ import { aiRunPhase, type AiRunHistoryPage } from "../ai-results/model.js";
 
 export const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"] as const;
 
+export type ResultCount = Readonly<{ kind: "exact" | "atLeast"; count: number }>;
+export type DayCount = ResultCount | Readonly<{ kind: "unknown" }>;
+
 export type WeekDay = Readonly<{
   date: string;
   weekday: (typeof WEEKDAYS)[number];
   timing: "past" | "today" | "future";
-  completed: number | null;
+  completed: DayCount;
 }>;
 
 export type HomeWeek = Readonly<{
   days: readonly WeekDay[];
-  total: number;
-  today: number | null;
-  atLeast: boolean;
+  total: ResultCount;
+  today: DayCount;
 }>;
+
+export function countOf(completed: DayCount): number {
+  return completed.kind === "unknown" ? 0 : completed.count;
+}
 
 function weekdayIndex(date: string): number {
   return (new Date(`${date}T00:00:00.000Z`).getUTCDay() + 6) % WEEKDAYS.length;
@@ -42,20 +48,21 @@ export function homeWeek(page: AiRunHistoryPage, now: number): HomeWeek {
     counts.set(date, (counts.get(date) ?? 0) + 1);
   }
   const partlyUntil = partlyCountedUntil(page, todayDate);
+  const completedOn = (date: string): DayCount => {
+    const count = counts.get(date) ?? 0;
+    if (partlyUntil === null || date > partlyUntil) return { kind: "exact", count };
+    return count === 0 ? { kind: "unknown" } : { kind: "atLeast", count };
+  };
   const days = WEEKDAYS.map((weekday, index): WeekDay => {
     const date = jstDateAfterDays(now, index - todayIndex);
-    const completed = counts.get(date) ?? 0;
-    return {
-      date,
-      weekday,
-      timing: index === todayIndex ? "today" : index < todayIndex ? "past" : "future",
-      completed: completed === 0 && partlyUntil !== null && date <= partlyUntil ? null : completed,
-    };
+    return { date, weekday, timing: index === todayIndex ? "today" : index < todayIndex ? "past" : "future", completed: completedOn(date) };
   });
   return {
     days,
-    total: days.reduce((sum, day) => sum + (day.completed ?? 0), 0),
-    today: days[todayIndex]?.completed ?? null,
-    atLeast: partlyUntil !== null && partlyUntil >= jstDateAfterDays(now, -todayIndex),
+    total: {
+      kind: days.every(({ completed }) => completed.kind === "exact") ? "exact" : "atLeast",
+      count: days.reduce((sum, { completed }) => sum + countOf(completed), 0),
+    },
+    today: completedOn(todayDate),
   };
 }

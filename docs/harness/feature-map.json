@@ -21,6 +21,7 @@
       ],
       "components": [
         "apps/client/app/home-favorites/components.tsx",
+        "apps/client/app/home-notice/components.tsx",
         "apps/client/app/home-quick/components.tsx",
         "apps/client/app/home-recent-runs/components.tsx",
         "apps/client/app/home-week/components.tsx"

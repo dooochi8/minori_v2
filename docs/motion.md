@@ -5,7 +5,7 @@
 ## 決まり
 
 - 時間とイージングは `apps/client/app/motion.css` のトークンで書く。JS（motion/react）は `apps/client/app/motion-tokens.ts` の同じ値を使う。
-- 操作に応える動きは 100〜250ms（`--motion-fast` 100ms、`--motion-toggle`・`--motion-close` 150ms、`--motion-base` 200ms、`--motion-slow` 250ms）、減速の `--ease-out`。ホームで押した・開いた手応えを弾ませる時だけ `--ease-spring`（行き過ぎて戻る）。待ち時間を表す動きだけ `--motion-shimmer`（1.4秒）と `--ease-in-out`。
+- 操作に応える動きは 100〜250ms（`--motion-fast` 100ms、`--motion-toggle`・`--motion-close` 150ms、`--motion-base` 200ms、`--motion-slow` 250ms）、減速の `--ease-out`。押した・開いた手応えを弾ませる時だけ `--ease-spring`（行き過ぎて戻る。弾みが見えるよう時間は `--motion-slow`）。待ち時間を表す動きだけ `--motion-shimmer`（1.4秒）と `--ease-in-out`。
 - 動かすのは位置・大きさ・透明度だけ。押した手応えと色の変化は `--motion-fast`。
 - reduce のとき、位置や大きさが動くものは止めるか透明度だけの動きに替える。色・透明度の変化は残してよい。reduce では全体の遷移も `transition-duration: 0s` にしている（`styles.css`）。
 - 毎回キーボードで繰り返す操作（入力、タブ移動、ナビの切り替え）には、位置の動きを付けない。
@@ -47,8 +47,8 @@
 | AI結果・園の共有 | 行を押した手応え | `ai-results/results.css` `.ai-results-history__item` | `--motion-fast` | `--ease-out` | 止める |
 | AI結果・園の共有・管理 | 新しく届いた行が入る | `arriving-rows.tsx` | `MOTION_BASE_SECONDS` | `EASE_OUT` | 透明度だけ |
 | AI結果 | AI App の絞り込みの選択の印が滑る | `ai-results/feature-carousel.tsx` | `MOTION_BASE_SECONDS` | `EASE_OUT` | 動かさない |
-| ホーム | 「もっと見る」で「すぐ使う」の2列目の場所が開き、下を押し下げる | `home-quick/styles.css` `.home-quick__more` | `--motion-slow` | `--ease-out` | 止める |
-| ホーム | 開いた2列目の App が弾んで出る | `home-quick/styles.css` `.home-quick__more > .home-quick__row` | `--motion-base`、`--motion-slow` | `--ease-out`、`--ease-spring` | 止める |
+| ホーム | 「もっと見る」で「すぐ使う」の2段目の場所が開き、下を押し下げる | `home-quick/styles.css` `.home-quick__more` | `--motion-slow` | `--ease-out` | 止める |
+| ホーム | 開いた2段目の App が弾んで出る | `home-quick/styles.css` `.home-quick__more > .home-quick__row` | `--motion-base`、`--motion-slow` | `--ease-out`、`--ease-spring` | 止める |
 | ホーム | 「もっと見る」の矢印が回る | `home-quick/styles.css` `.home-quick__chevron` | `--motion-slow` | `--ease-spring` | 遷移なし |
 | ホーム | お気に入りの並べ替えでカードが滑る | `routes/home.tsx` | `MOTION_SLOW_SECONDS` | `EASE_OUT` | 動かさない |
 | 作成画面 | 生成した結果と文章の結果の節が少し上がって出る | `compose-screen.css` `.compose-layout__result > :not(.text-draft-editor-frame)` `.compose-layout__result .text-result__section` | `--motion-base` | `--ease-out` | 透明度だけ |
