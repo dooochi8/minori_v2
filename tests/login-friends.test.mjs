@@ -19,11 +19,11 @@ const render = (mood) => renderToStaticMarkup(createElement(LoginFriends, { mood
 const FRIENDS = ["nashi", "donguri", "kaki", "mame", "ichigo"];
 const MIN_FACE_CONTRAST = 3;
 
-test("入力欄にいる間は欄で、いない間はログインの進み方で表情が決まる", () => {
-  const moments = ["waiting", "sending", "verifying", "accepted", "failed"];
-  assert.deepEqual(moments.map((moment) => friendsMood(moment, null)), ["resting", "sending", "watching", "delighted", "puzzled"]);
-  assert.deepEqual(moments.map((moment) => friendsMood(moment, "email")), moments.map(() => "watching"));
-  assert.deepEqual(moments.map((moment) => friendsMood(moment, "password")), moments.map(() => "hiding"), "パスワードの欄にいる間は、どの状態でも目を閉じる");
+test("入力欄にいる間は欄で表情が決まり、いない間は渡された表情のまま", () => {
+  const moods = ["resting", "watching", "hiding", "sending", "delighted", "puzzled"];
+  assert.deepEqual(moods.map((mood) => friendsMood(null, mood)), moods);
+  assert.deepEqual(moods.map((mood) => friendsMood("email", mood)), moods.map(() => "watching"));
+  assert.deepEqual(moods.map((mood) => friendsMood("password", mood)), moods.map(() => "hiding"), "パスワードの欄にいる間は、どの状態でも目を閉じる");
 });
 
 test("挨拶は日本時間の4時・11時・18時で切り替わる", () => {
@@ -32,7 +32,7 @@ test("挨拶は日本時間の4時・11時・18時で切り替わる", () => {
 });
 
 test("どの表情でも5体がそろい、飾りとして読み上げから外れ、操作できるものを持たない", () => {
-  const lines = { resting: "おかえり", watching: "うんうん", hiding: "見てないよ", sending: "まっててね", delighted: "やったね", puzzled: "あれれ？" };
+  const lines = { resting: "おかえり", watching: "ゆっくりね", hiding: "見てないよ", sending: "まっててね", delighted: "やったね", puzzled: "あれれ？" };
   for (const [mood, line] of Object.entries(lines)) {
     const markup = render(mood);
     assert.match(markup, new RegExp(`^<div class="login-friends" data-mood="${mood}" aria-hidden="true">`, "u"));
@@ -52,7 +52,7 @@ test("キャラの顔は、体の色の上で light・dark とも 3:1 以上で�
   }
 });
 
-test("挨拶が交代する間も、吹き出しが空にならない", async () => {
+test("挨拶の交代のキーフレームは、始まりと終わりの両方に見えている状態を書く", async () => {
   const rules = cssRules(await readFile(new URL("../apps/client/app/login-friends/styles.css", import.meta.url), "utf8"));
   const turns = rules.filter((rule) => rule.conditions.some((condition) => condition.includes("login-friends-take-turns")));
   const opaqueAt = turns.filter((rule) => /opacity:\s*1\b/u.test(rule.body)).flatMap((rule) => rule.selectors);

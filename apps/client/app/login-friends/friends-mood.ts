@@ -2,20 +2,10 @@ export type FriendsMood = "resting" | "watching" | "hiding" | "sending" | "delig
 
 export type WatchedField = "email" | "password";
 
-export type SignInMoment = "waiting" | "sending" | "verifying" | "accepted" | "failed";
-
 const MOOD_OF_FIELD: Readonly<Record<WatchedField, FriendsMood>> = { email: "watching", password: "hiding" };
 
-const MOOD_OF_MOMENT: Readonly<Record<SignInMoment, FriendsMood>> = {
-  waiting: "resting",
-  sending: "sending",
-  verifying: "watching",
-  accepted: "delighted",
-  failed: "puzzled",
-};
-
-export function friendsMood(moment: SignInMoment, field: WatchedField | null): FriendsMood {
-  return field === null ? MOOD_OF_MOMENT[moment] : MOOD_OF_FIELD[field];
+export function friendsMood(field: WatchedField | null, outsideFields: FriendsMood): FriendsMood {
+  return field === null ? outsideFields : MOOD_OF_FIELD[field];
 }
 
 const JST_HOUR = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Tokyo" });

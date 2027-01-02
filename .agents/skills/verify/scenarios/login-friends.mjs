@@ -116,12 +116,28 @@ export default async function loginFriends({ page, step, seed, signedInHome, exp
   expect(puzzled.line === "あれれ？", `断られたら首をかしげるはず: ${JSON.stringify(puzzled)}`);
   await step("login › 違うパスワード → 今までどおり role=alert で案内し、キャラは首をかしげる", { screen: "login", fullPage: false });
 
+  await page.evaluate((scene) => {
+    window.__friendArrivals = 0;
+    document.querySelector(scene).addEventListener("animationstart", (event) => {
+      if (event.animationName === "login-friend-arrive") window.__friendArrivals += 1;
+    });
+  }, SCENE);
+  const unavailable = (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "UNAVAILABLE", message: "unavailable" }) });
+  await page.route("**/api/auth/get-session", unavailable);
   await password.fill(user.password);
+  await submit.click();
+  await page.getByRole("alert").filter({ hasText: "ログイン状態を確認できませんでした。" }).waitFor();
+  await sceneAfter(page, "puzzled");
+  const arrivals = await page.evaluate(() => window.__friendArrivals);
+  expect(arrivals === 0, `確認に失敗して表情が戻っても、登場をやり直さないはず: ${arrivals} 回`);
+  await page.unroute("**/api/auth/get-session", unavailable);
+  await step("login › サインインのあとの確認が 503 → role=alert で案内し、キャラは消えずに首をかしげる", { screen: "login", fullPage: false });
+
   const session = await holdRequests(page, SESSION);
   await submit.click();
   await session.asked;
   const delighted = await sceneAfter(page, "delighted");
-  expect(delighted.arrival === "login-friend-jump" && delighted.line === "やったね", `サインインが通ったら跳ねて喜ぶはず: ${JSON.stringify(delighted)}`);
+  expect(delighted.arrival === "login-friend-arrive, login-friend-jump" && delighted.line === "やったね", `サインインが通ったら跳ねて喜ぶはず: ${JSON.stringify(delighted)}`);
   await step("login › 正しいパスワード → ホームへ移る前の確認の間だけ、跳ねて喜ぶ", { screen: "login", fullPage: false });
   await session.dispose();
   await signedInHome();

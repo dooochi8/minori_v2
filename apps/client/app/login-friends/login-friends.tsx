@@ -16,7 +16,7 @@ const LOOKS: Readonly<Record<FriendsMood, Look>> = {
 };
 
 const LINES: Readonly<Record<Exclude<FriendsMood, "resting">, string>> = {
-  watching: "うんうん",
+  watching: "ゆっくりね",
   hiding: "見てないよ",
   sending: "まっててね",
   delighted: "やったね",

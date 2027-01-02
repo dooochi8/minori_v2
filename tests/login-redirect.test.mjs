@@ -383,3 +383,35 @@ test("2段階認証では、コードを待つ間は見守り、通ったら喜�
     view.unmount();
   }
 });
+
+test("短いパスワードのまま Enter を押すと首をかしげ、打ち直すとまた目を閉じる", async () => {
+  const view = await renderLogin(serverWith({ sessions: [json(401, {})] }));
+  try {
+    assert.ok(await settle(() => text(view.container, "h2", "ログイン").length === 1), "ログインフォームが出ない");
+    const password = input(view.container, "password");
+    await type(input(view.container, "email"), "minori@example.com");
+    await moveFocus(password, "focusin");
+    await type(password, "short");
+    await submitForm(view.container);
+    assert.equal(friendsMoodOf(view), "puzzled");
+    await moveFocus(password, "keydown");
+    assert.equal(friendsMoodOf(view), "hiding");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("ログイン済みの画面でも、現在のパスワードの欄では目を閉じ、ログアウトの処理中は待つ", async () => {
+  const view = await renderLogin(serverWith({ sessions: [json(200, session), new Promise(() => {})] }));
+  try {
+    assert.ok(await settle(() => stayedOnSession(view)), "ログイン中の表示が出ない");
+    assert.equal(friendsMoodOf(view), "resting");
+    await moveFocus(input(view.container, "reauth-password"), "focusin");
+    assert.equal(friendsMoodOf(view), "hiding");
+    const [signOut] = text(view.container, "button", "この端末からログアウト");
+    await act(async () => { signOut.dispatchEvent(new MinEvent("click", { bubbles: true })); });
+    assert.equal(friendsMoodOf(view), "sending");
+  } finally {
+    view.unmount();
+  }
+});

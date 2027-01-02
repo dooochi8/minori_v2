@@ -14,7 +14,7 @@
 .login-friend__cap { fill: var(--color-friend-cap); }
 .login-friend__stem { fill: none; stroke: var(--color-friend-cap); stroke-width: 4; stroke-linecap: round; }
 .login-friend__seed { fill: none; stroke: var(--color-friend-glint); stroke-width: 2.6; stroke-linecap: round; opacity: 0.75; }
-.login-friend__cheek { fill: color-mix(in srgb, var(--friend-skin) 45%, var(--color-friend-blush)); }
+.login-friend__cheek { fill: var(--color-friend-blush); opacity: 0.55; }
 .login-friend__eye { fill: var(--color-friend-face); }
 .login-friend__glint { fill: var(--color-friend-glint); }
 .login-friend__line { fill: none; stroke: var(--color-friend-face); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -26,20 +26,21 @@
 .login-friend__beam { opacity: 0; animation: login-friend-beam var(--motion-friend-idle) var(--ease-in-out) calc(var(--friend-order) * -0.37 * var(--motion-friend-idle)) infinite; }
 
 .login-friends:is([data-mood="watching"], [data-mood="hiding"], [data-mood="sending"]) .login-friend__face { transform: var(--friends-gaze); }
-.login-friends[data-mood="delighted"] .login-friend__figure { animation: login-friend-jump var(--motion-friend-hop) var(--ease-out) calc(var(--friend-order) * var(--motion-stagger)); }
+.login-friends[data-mood="delighted"] .login-friend__figure { animation: login-friend-arrive var(--motion-friend-hop) var(--ease-out) calc(var(--friend-order) * var(--motion-stagger)) backwards, login-friend-jump var(--motion-friend-hop) var(--ease-out) calc(var(--friend-order) * var(--motion-stagger)); }
 .login-friends[data-mood="puzzled"] .login-friend__figure { rotate: 6deg; }
 .login-friends[data-mood="puzzled"] .login-friend:nth-of-type(even) .login-friend__figure { rotate: -6deg; }
 
-.login-friends__bubble { position: absolute; top: 10%; left: 54%; padding: 0.45em 0.95em; display: grid; border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-surface); box-shadow: var(--shadow-card); font-family: var(--font-heading); font-size: min(var(--font-size-minor-title), 5.6cqi); font-weight: var(--font-weight-heading); line-height: 1.4; white-space: nowrap; transform-origin: 20% 120%; animation: login-friends-pop var(--motion-slow) var(--ease-spring) backwards; }
+.login-friends__bubble { position: absolute; top: 10%; left: 54%; padding: 0.45em 0.95em; display: grid; border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-surface); box-shadow: var(--shadow-card); font-family: var(--font-heading); font-size: var(--font-size-support); font-size: min(var(--font-size-minor-title), 5.6cqi); font-weight: var(--font-weight-heading); line-height: 1.4; white-space: nowrap; transform-origin: 20% 120%; animation: login-friends-pop var(--motion-slow) var(--ease-spring) backwards; }
 .login-friends__bubble::after { content: ""; position: absolute; bottom: -0.2em; left: 1.3em; width: 0.7em; height: 0.7em; background: inherit; rotate: 45deg; }
 .login-friends__words { grid-area: 1 / 1; z-index: 1; text-align: center; }
 .login-friends__words--first { animation: login-friends-take-turns var(--motion-friend-greeting) var(--ease-in-out) infinite; }
 .login-friends__words--second { opacity: 0; animation: login-friends-take-turns var(--motion-friend-greeting) var(--ease-in-out) calc(var(--motion-friend-greeting) / -2) infinite; }
 
 .login-friends__bit { position: absolute; background: var(--color-friend-sky); animation: login-friends-drift var(--motion-friend-greeting) var(--ease-in-out) infinite alternate; }
-.login-friends__bit[data-bit="star"] { top: 27%; left: 40%; width: 4.4cqi; aspect-ratio: 1; clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%); }
-.login-friends__bit[data-bit="dot"] { top: 12%; left: 46%; width: 2.4cqi; aspect-ratio: 1; border-radius: var(--radius-round); animation-delay: calc(var(--motion-friend-greeting) / -3); }
-.login-friends__bit[data-bit="cloud"] { top: 15%; left: 23%; width: 12.8cqi; height: 4.4cqi; border-radius: var(--radius-pill); animation-delay: calc(var(--motion-friend-greeting) / -2); }
+.login-friends__bit[data-bit="star"] { top: 27%; left: 40%; width: 4.4%; aspect-ratio: 1; clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%); }
+.login-friends__bit[data-bit="dot"] { top: 12%; left: 46%; width: 2.4%; aspect-ratio: 1; border-radius: var(--radius-round); animation-delay: calc(var(--motion-friend-greeting) / -3); }
+.login-friends__bit[data-bit="cloud"] { top: 15%; left: 23%; width: 12.8%; aspect-ratio: 3; border-radius: var(--radius-pill); animation-delay: calc(var(--motion-friend-greeting) / -2); }
+.login-friends[data-mood="resting"] .login-friends__bubble { animation-delay: var(--motion-slow); }
 .login-friends:not([data-mood="resting"]) .login-friends__bit { animation-play-state: paused; }
 
 @keyframes login-friend-arrive {
@@ -82,21 +83,8 @@
   to { transform: translate(0.5rem, -0.4rem); }
 }
 
-.login-shell .registration-panel form > button { font-family: var(--font-heading); font-weight: var(--font-weight-heading); }
-.login-shell .availability-note { padding-top: 0; border-top: 0; text-align: center; }
-
 @media (max-width: 800px) {
-  .login-friends { --friends-gaze: translate(0, 5px); max-width: 20rem; }
-}
-
-@media (min-width: 801px) {
-  .login-shell .registration-intro > .brand { padding-bottom: 0; }
-}
-
-@media (max-width: 480px) {
-  .login-friends { max-width: 16rem; margin: max((var(--space-6) + var(--space-5)) * -1, -20%) auto 0; }
-  .login-shell .registration-intro h1 { max-width: none; margin-top: var(--space-3); font-size: var(--font-size-section-title); text-align: center; }
-  .login-shell .registration-intro .lede { margin: var(--space-2) 0; font-size: var(--font-size-support); line-height: 1.7; }
+  .login-friends { --friends-gaze: translate(0, 5px); max-width: 16rem; margin: max((var(--space-6) + var(--space-5)) * -1, -20%) auto 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

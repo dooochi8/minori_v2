@@ -104,7 +104,7 @@
 | 画面 | 操作・きっかけ | 実装 | 時間 | イージング | reduce のとき |
 |---|---|---|---|---|---|
 | ログイン | 画面を開くと、5つの実のキャラが順に弾んで登場する | `login-friends/styles.css` `.login-friend__figure` | `--motion-friend-hop`、遅れ `--motion-stagger` ずつ。表情が変わるときの傾きは `--motion-slow` | `--ease-out`、`--ease-spring` | 弾まずに最初から並ぶ |
-| ログイン | サインインが通ると、ホームへ移るまでの間だけ跳ねる（移るのは待たせない） | `login-friends/styles.css` `.login-friends[data-mood="delighted"] .login-friend__figure` | `--motion-friend-hop`、遅れ `--motion-stagger` ずつ | `--ease-out` | 跳ねず、笑顔だけ |
+| ログイン | サインインが通ると、ホームへ移るまでの間だけ跳ねる（移るのは待たせない） | `login-friends/styles.css` `.login-friends[data-mood="delighted"] .login-friend__figure` | `--motion-friend-hop`、遅れ `--motion-stagger` ずつ（登場は並べて残し、表情が戻っても登場し直さない） | `--ease-out` | 跳ねず、笑顔だけ |
 | ログイン | 入力欄にフォーカスすると、顔がフォームの方へ寄る | `login-friends/styles.css` `.login-friend__face` | `--motion-slow` | `--ease-out` | すぐに切り替わる |
 | ログイン | 入力していない間、ときどき瞬きする | `login-friends/styles.css` `.login-friend__blink` | `--motion-friend-idle` | `--ease-in-out` | 目を開けたまま |
 | ログイン | 入力していない間、ときどき「^ ^」の目になる | `login-friends/styles.css` `.login-friend__beam` | `--motion-friend-idle` | `--ease-in-out` | 出さない |
