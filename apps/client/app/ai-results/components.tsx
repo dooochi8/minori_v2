@@ -1,5 +1,6 @@
 import { isTextFeatureId, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
+import { usePageParams } from "../platform/use-page-params";
 import { ScreenLink } from "../screen-transition";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,7 @@ import type {
   AiRunRecord,
 } from "./model";
 import { aiRunPhase, formatAiRunDetailUpdatedAt, formatAiRunUpdatedAt, isRateableRun } from "./model";
-import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath } from "./paths";
+import { aiComposeRunPath, aiMailSourcePath, aiRunDetailPath, aiRunHistoryPath } from "./paths";
 import { BackLink } from "../back-link";
 import { JellyArrival } from "../jelly-arrival";
 import { LineIcon, featureIconName } from "../line-icon";
@@ -267,9 +268,10 @@ export function RunDetailHeading({
   readonly title: string;
   readonly children?: ReactNode;
 }) {
+  const [params] = usePageParams();
   return (
     <header className="ai-results-detail__heading">
-      <BackLink destination="AI結果の一覧" />
+      <BackLink destination="AI結果の一覧" to={aiRunHistoryPath(params.get("organizationId"))} />
       <h1>{title}</h1>
       {children}
     </header>

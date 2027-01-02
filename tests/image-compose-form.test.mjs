@@ -54,7 +54,7 @@ const UNREADABLE_RUNS = [
   { name: "形の正しくない", why: MISSING, search: `?runId=${encodeURIComponent("実行 9")}&organizationId=${GARDEN}` },
 ];
 const resultPanel = ({ container }) => findAll(container, (node) => node.getAttribute?.("aria-live") === "polite" && /compose-layout__result/u.test(node.getAttribute("class") ?? ""))[0];
-const historyLinks = (view) => findAll(resultPanel(view), (node) => node.tagName === "A" && node.getAttribute("href") === "/runs");
+const historyLinks = (view) => findAll(resultPanel(view), (node) => node.tagName === "A" && node.getAttribute("href") === `/runs?organizationId=${GARDEN}`);
 const assertOffers = (view, { recheck, history }) => {
   const check = button(view.container, "状態を再確認");
   assert.deepEqual({ recheck: check !== undefined && !disabled(check), history: historyLinks(view).length === 1 }, { recheck, history }, resultPanel(view).textContent);

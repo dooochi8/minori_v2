@@ -214,7 +214,7 @@ export function TextFieldComposeForm<F extends TextFieldFeatureId, Field extends
     return (
       <>
         {gardenSelector}
-        <RefusedRunGuide handling={view.closing} onStartOver={startOver} />
+        <RefusedRunGuide handling={view.closing} organizationId={gardenState.selectedGardenId} onStartOver={startOver} />
       </>
     );
   }

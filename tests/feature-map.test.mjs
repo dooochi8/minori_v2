@@ -195,6 +195,11 @@ test("戻るリンクは行き先の名前を back-link.tsx の表でパスに�
   assert.throws(() => parseBackLinkPaths("export function BackLink() {}"), /FIXED_BACK_LINK_PATHS/u);
 });
 
+test("AI結果の履歴へのリンクは、園の指定を付けて組み立てる関数から抽出する", () => {
+  assert.deepEqual(extractUi("<Link to={aiRunHistoryPath(organizationId)}>AI結果の履歴を開く</Link>").links, ["/runs"]);
+  assert.deepEqual(extractUi("<Link to={aiRunDetailPath(runId, organizationId)}>結果を開く</Link>").links, []);
+});
+
 test("マークのロゴ BrandLink はホーム / へのリンクとして抽出する", () => {
   assert.deepEqual(extractUi(`<BrandLink size="large" />\n<a href="/register">登録</a>`).links, ["/", "/register"]);
   assert.deepEqual(extractUi(`<a href="/register">登録</a>`).links, ["/register"]);
