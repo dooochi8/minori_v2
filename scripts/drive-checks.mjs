@@ -105,7 +105,7 @@ function countPageChecks(page, ledger) {
   return restoreAll;
 }
 
-function describeFailure(error) {
+export function describeFailure(error) {
   return error instanceof Error ? error.stack ?? error.message : String(error);
 }
 

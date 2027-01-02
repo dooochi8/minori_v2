@@ -132,6 +132,7 @@ pnpm drive:ci --shard 1/3    # 3組に分けた1組目だけ
 - 時間切れの見込み：`tests/ci-workflow.test.mjs` が、いちばん重い組の見積もり × 1.3 ＋ 30秒が step の上限13分を超えると落とす。1.3 は、2026-12-30 までの 通った CI 25回と時間切れの1回で、表に対していちばん遅かった組の 1.27 倍を切り上げた値、30秒は起動と後始末の実測（15〜29秒）の切り上げ。測り直さずに下げない（HIRANO-916）。
 - `--evidence` のディレクトリは1つずつ確かめ、どれか1つでもない・読めない・シナリオの `result.json` が1件もないときは表を出さずに終了コード 1 で止まる（片方の artifact だけで表を上書きしないため。HIRANO-736）。消したシナリオの行は `tests/drive-shards.test.mjs` が落とす。
 - 1本でも失敗したら終了コード 1。結果の行は `シナリオ N 本: 成功 X / 失敗 Y（名前）`。
+- どこも待っていない失敗（`const response = page.waitForResponse(…)` を await する前に別の操作が失敗した、await を忘れた、`route` の処理の中で失敗した）も、そのシナリオだけの失敗になる。残りのシナリオと撮り直しは続き、`summary.md` の「失敗」に理由を書く（HIRANO-836）。
 - 結果の行を出したあと、失敗したシナリオを3本まで `--record` で撮り直す。撮り直しは判定に使わず、`summary.md` に判定した実行の場所を書く。撮り直しの目安（判定した実行の所要時間 × 1.25）を足すと suite の開始から12分を超えるときは、そのシナリオの撮り直しを省く。CI の step の上限13分から cleanup の1分を残した枠で、`tests/ci-workflow.test.mjs` が上限との差を確かめる。
 - CI の「Drive scenarios (N/M)」ジョブは `--shard N/M` でこれを並列に実行し、成否にかかわらず証跡を artifact `drive-evidence-N` に残す（[docs/verification.md](../../../../docs/verification.md) の「CI の drive 証跡」）。シナリオを足すと、CI でも自動で回る。合成モードが要らないシナリオも同じ run で回る。
 

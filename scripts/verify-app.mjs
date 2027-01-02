@@ -13,6 +13,7 @@ import { axeRequested, axeStepCell, axeTotalLine, createAxeChecker, renderAxeInv
 import { playScenario } from "./drive-checks.mjs";
 import { createDriveCoverage } from "./drive-coverage.mjs";
 import { parseViewport, resolveScreen } from "./drive-devices.mjs";
+import { scenarioOutcome, watchUnhandledRejections } from "./drive-rejections.mjs";
 import { REMEASURE_RUNS, parseShard, partitionScenarios, updatedDurations } from "./drive-shards.mjs";
 import { MATRIX_REPORT_FILE, RELEASE_MATRIX, RELEASE_MATRIX_SCENARIO, runReleaseMatrix } from "./release-matrix.mjs";
 import { RETAKE_BUDGET_MS, RETAKE_LIMIT, TRACE_FILE, createRecorder, recordingRequested, retakeFailures } from "./drive-recording.mjs";
@@ -754,6 +755,8 @@ export async function runScenario(name, options) {
     return found.at(-1);
   };
 
+  const rejections = watchUnhandledRejections();
+  let failure = null;
   try {
     await executeLocalD1(run, [AUTH_RATE_LIMIT_RESET, AI_KEY_ATTEMPT_LIMIT_RESET, CLIENT_ERROR_REPORT_LIMIT_RESET]);
     const outbox = (kind, recipient) => latestOutboxUrl(run, kind, recipient);
@@ -765,8 +768,7 @@ export async function runScenario(name, options) {
     });
     await coverage.finish();
   } catch (error) {
-    result.status = "failed";
-    result.error = error.stack ?? String(error);
+    failure = { error };
     await page.screenshot({ path: path.join(directory, "failure.png"), fullPage: true }).catch(() => undefined);
   } finally {
     result.finishedAt = new Date().toISOString();
@@ -775,6 +777,7 @@ export async function runScenario(name, options) {
       result.recording = await recorder.finish(context);
     } finally {
       await browser.close();
+      Object.assign(result, scenarioOutcome(failure, await rejections.stop()));
       result.durationMs = Date.now() - began;
       await writeFile(path.join(directory, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
       await writeFile(path.join(directory, "summary.md"), renderSummary(result));
