@@ -78,9 +78,9 @@
 - パス: `/`
 - 説明: minoriのAI Appホーム
 - モジュール: `apps/client/app/routes/home.tsx`
-- 専用部品: `apps/client/app/home-favorites/components.tsx`、`apps/client/app/home-recent-runs/components.tsx`
+- 専用部品: `apps/client/app/home-favorites/components.tsx`、`apps/client/app/home-notice/components.tsx`、`apps/client/app/home-quick/components.tsx`、`apps/client/app/home-recent-runs/components.tsx`、`apps/client/app/home-week/components.tsx`
 - 共通部品: `apps/client/app/account-deletion/components.tsx`、`apps/client/app/app-shell.tsx`、`apps/client/app/app-update/update-required-gate.tsx`、`apps/client/app/brand-mark.tsx`、`apps/client/app/consent/components.tsx`、`apps/client/app/garden-applications/components.tsx`、`apps/client/app/garden-selector.tsx`、`apps/client/app/line-icon.tsx`、`apps/client/app/maintenance/maintenance-screen.tsx`、`apps/client/app/nav-icon.tsx`、`apps/client/app/phrase-text.tsx`、`apps/client/app/screen-transition.tsx`
-- 見出し: `おかえりなさい。`、`画像の準備`、`最近のAI結果`、`使いたいサポートを選ぶ`
+- 見出し: `おかえりなさい。`、`すぐ使う`、`画像の準備`、`今週できたAI結果`、`最近のAI結果`、`使いたいサポートを選ぶ`
 - ボタン: `お気に入り`、`もう一度取得する`
 - ラベル: —
 - aria-label: `AI結果をすべて見る`

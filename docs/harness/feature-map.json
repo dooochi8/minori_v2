@@ -21,7 +21,10 @@
       ],
       "components": [
         "apps/client/app/home-favorites/components.tsx",
-        "apps/client/app/home-recent-runs/components.tsx"
+        "apps/client/app/home-notice/components.tsx",
+        "apps/client/app/home-quick/components.tsx",
+        "apps/client/app/home-recent-runs/components.tsx",
+        "apps/client/app/home-week/components.tsx"
       ],
       "sharedComponents": [
         "apps/client/app/account-deletion/components.tsx",
@@ -40,7 +43,9 @@
       "ui": {
         "headings": [
           "おかえりなさい。",
+          "すぐ使う",
           "画像の準備",
+          "今週できたAI結果",
           "最近のAI結果",
           "使いたいサポートを選ぶ"
         ],

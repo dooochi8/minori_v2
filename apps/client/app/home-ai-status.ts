@@ -61,6 +61,7 @@ export function homeAppAction(app: HomeApp, readiness: HomeAppReadiness): HomeAp
 export interface HomeAppStatus<A extends HomeApp = HomeApp> {
   readonly app: A;
   readonly readiness: HomeAppReadiness;
+  readonly action: HomeAppAction;
 }
 
 export interface HomeAiStatus<A extends HomeApp = HomeApp> {
@@ -192,6 +193,9 @@ function noticeOf(situation: HomeAiSituation, statuses: readonly HomeAppStatus[]
 
 export function homeAiStatus<A extends HomeApp>(apps: readonly A[], features: FeatureAvailability, garden: GardenState): HomeAiStatus<A> {
   const situation = situationOf(features, garden);
-  const statuses = apps.map((app) => ({ app, readiness: readinessOf(app, situation) }));
+  const statuses = apps.map((app) => {
+    const readiness = readinessOf(app, situation);
+    return { app, readiness, action: homeAppAction(app, readiness) };
+  });
   return { apps: statuses, notice: noticeOf(situation, statuses) };
 }

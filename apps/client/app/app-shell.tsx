@@ -30,6 +30,7 @@ import {
 import { EASE_OUT, MOTION_BASE_SECONDS } from "./motion-tokens";
 import { NavIcon } from "./nav-icon";
 import { PhraseText } from "./phrase-text";
+import { userInitial } from "./user-initial";
 import { postAuth } from "./platform/api-client.js";
 import { BrandLink } from "./brand-mark";
 
@@ -264,7 +265,7 @@ export function AppFrame({
           <NavigationLinks items={items} active={active} pillOffset={pillOffset} onUserAction={onUserAction} />
         </nav>
         <div className="app-user">
-          <span className="app-user__avatar" aria-hidden="true">{user.name.slice(0, 1) || "M"}</span>
+          <span className="app-user__avatar" aria-hidden="true">{userInitial(user.name)}</span>
           <div><strong>{user.name}</strong><span>{user.email}</span></div>
         </div>
       </aside>

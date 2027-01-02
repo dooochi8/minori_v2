@@ -5,9 +5,11 @@ import test from "node:test";
 register(new URL("./helpers/resolve-js-extension.mjs", import.meta.url));
 register(new URL("./helpers/ignore-css.mjs", import.meta.url));
 const recent = await import("../apps/client/dist/types/app/home-recent-runs/components.js");
+const { homeHistoryView } = await import("../apps/client/dist/types/app/home-history.js");
 const { runStateChip, runStateLabel } = await import("../apps/client/dist/types/app/ai-results/labels.js");
 const { HOME_AI_NOTICE_TONE, homeAppAction } = await import("../apps/client/dist/types/app/home-ai-status.js");
 const { HomeFavoritesStatus } = await import("../apps/client/dist/types/app/home-favorites/components.js");
+const { HomeNotice } = await import("../apps/client/dist/types/app/home-notice/components.js");
 
 const clientRequire = createRequire(new URL("../apps/client/package.json", import.meta.url));
 const { createElement } = clientRequire("react");
@@ -31,7 +33,7 @@ const ready = (items) => ({ kind: "ready", loadingMore: false, page: { organizat
 const at = (minute) => `2026-12-19T01:${String(minute).padStart(2, "0")}:00.000Z`;
 
 test("最近のAI結果は新しい順に3件だけを出し、ピン留めした古い結果を先頭にしない", () => {
-  const view = recent.homeRecentRunsView;
+  const view = (state) => recent.homeRecentRunsView(homeHistoryView(state));
   assert.deepEqual(view({ kind: "loading" }), { kind: "loading" });
   assert.deepEqual(view(ready([])), { kind: "empty" });
   const items = [
@@ -49,7 +51,7 @@ test("最近のAI結果は新しい順に3件だけを出し、ピン留めし�
 });
 
 test("最近のAI結果の失敗は一覧と同じ題名を出し、もう一度取得できる失敗だけに再取得を出す", () => {
-  const view = (reason) => recent.homeRecentRunsView({ kind: "error", reason });
+  const view = (reason) => recent.homeRecentRunsView(homeHistoryView({ kind: "error", reason }));
   assert.deepEqual(view("unavailable"), { kind: "error", title: "AI結果に接続できません", retry: true });
   assert.deepEqual(view("invalid"), { kind: "error", title: "AI結果を取得できません", retry: true });
   assert.deepEqual(view("not_found"), { kind: "error", title: "AI結果を取得できません", retry: true });
@@ -131,4 +133,15 @@ test("お気に入りの読み込み失敗は注意、保存の失敗はエラ�
   assert.match(status({ kind: "ready", favorites: [], saving: false, saveFailed: true }), /data-tone="error">お気に入りを保存できませんでした。/u);
   assert.equal(status({ kind: "ready", favorites: [], saving: false, saveFailed: false }), '<p class="home-favorites__status" role="status"></p>');
   assert.equal(status({ kind: "loading" }), '<p class="home-favorites__status" role="status"></p>');
+});
+
+test("ホームの告知は role=status の箱を常に置いて中身だけを入れ、飾りの漢字の印を出さない", () => {
+  const notice = (kind, links = []) => render(createElement(HomeNotice, { notice: { kind, title: "題", body: "本文", links }, retrying: false, onRetry: () => {} }));
+  assert.equal(render(createElement(HomeNotice, { notice: null, retrying: false, onRetry: () => {} })), '<div class="home-notice" role="status"></div>');
+  const failed = notice("status_failed");
+  assert.match(failed, /^<div class="home-notice" role="status"><div class="home-notice__body" data-tone="error"><strong id="home-ai-notice-title" tabindex="-1">題</u);
+  assert.match(failed, /<button[^>]*>もう一度確認する<\/button>/u);
+  const attention = notice("garden_attention", [{ label: "設定を開く", path: "/settings" }]);
+  assert.match(attention, /href="\/settings"[^>]*>設定を開く</u);
+  for (const html of [failed, attention]) assert.doesNotMatch(html, /<button[^>]*>確認しています|aria-hidden/u);
 });

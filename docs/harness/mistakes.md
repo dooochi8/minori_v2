@@ -723,6 +723,11 @@
 | 2027-01-01 | HIRANO-846 | mutates-before-load | drive の auth-session-lifecycle が、設定画面や2つ目のタブの読み込みの応答を待たずに Session を期限切れにしていた（HIRANO-834 のレビュー）。期限切れの後に API へ届いた要求が Session の行を消し、画面の get-session が 401 でなく 200 になる。読み込み8種類のどれを止めても同じ落ち方になった。残っている応答が全部返ってから変える `watchApi` を作り、`expireSessions`・`expireTermsConsent` の直接の呼び出しを検査で止める | ルール化 HIRANO-846 |
 | 2027-01-01 | #594 | vacuous-test | 要求を止める部品の試験が、止める処理を登録したかだけを見て、実際に断るかを見ていなかった。要求を通す形に壊しても全部通った（thermos の品質担当と Opus のレビュー）。偽の画面から登録した処理を動かして、断ったか・中継したかを見る形にした。修正前に失敗・修正後に通過を確認（変える間も要求を通す形に壊すと失敗し、戻すと通る） | ルール化待ち HIRANO-767 |
 | 2027-01-02 | HIRANO-947 | resend-after-unknown | 受付不明の確かめ直しが外部AIの許可なしの403で断られたとき、受付済みの再送にも返る403を未受付の証拠と読み、新しい生成を開いた。断る理由ごとの再送の返り方を契約の表 `FORM_RUN_REPLAY` に1つ持ち、再送にも返る理由は画面の回復の表に行がないと型で落ち、表と実際の API の答えを試験で照合する | ルール化 HIRANO-947 |
+| 2027-01-02 | HIRANO-982 | unmeasured-layout-state | ホームの今週のカードは文字100%でしか測っておらず、320px・文字150%以上で見出しが飾りの円に溶け（コントラスト 1.29:1）、曜日の文字が重なった（Opus のレビュー）。円を文字の拡大に追わない大きさにして見出しの右を空け、曜日を折り返す。`home-overview` が文字200%でも測り、直す前の形で 1.29:1 として落ちることを確かめた | ルール化 HIRANO-982 |
+| 2027-01-02 | HIRANO-982 | lower-bound-as-exact | 履歴の続きが残る日の件数を、合計だけ「以上」と出し、きょうと曜日は言い切った（Opus のレビュー2件）。件数の型を `exact`・`atLeast`・`unknown` に分け、件数だけを取り出して文にする場所をなくした | 記録 |
+| 2027-01-02 | HIRANO-982 | surrogate-split | 名前の1文字目を `slice(0, 1)` で取り、「𠮷」の丸が化けた（Opus のレビュー）。前からあった上部の帯の丸も同じだった。`userInitial` にまとめて両方で使う | 記録 |
+| 2027-01-02 | HIRANO-982 | override-loses-to-load-order | 共通の CSS の幅の狭い規則が、後から読む部品の CSS の同じ詳細度の規則に負け、余白が変わらなかった（Opus のレビュー、計測）。部品の中の余白は部品の CSS に置く | 記録 |
+| 2027-01-02 | HIRANO-982 | untested-branch | シナリオの待ち先を `role=status` からクラス名へ替え、役割を外しても落ちなくなった（Opus のレビュー、役割を外して確認）。役割も待ち先に入れ、描画の試験でも箱の役割を固定した | ルール化 HIRANO-717 |
 | 2027-01-02 | HIRANO-968 | real-time-window | drive の runs-list-motion が、増えた行が出るのを待ってから 200ms の動きを `getAnimations()` で読み、CI で1回、動きが先に終わって空になった。同じ読み方を4本のシナリオで見つけ、読む前に待ちを入れると3本が落ちた（runs-list-motion と management-hidamari は 300ms、再生を20分の1にしていた motion-entrance は5秒）。usage-recorded と、ピン留めの後に動かないことの確認は、終わった動きを見逃して通る形だった。再生を止めた中でだけ読める `held.animationsOf` と `held.pauseMidway` に寄せ、シナリオからの `getAnimations` の直接の読み取りを検査 `unheld-animation-read` で止める（毎フレーム・変化のたびに読む3行と、記録の関数を置く screen-transition の1行だけを除く）。launch-intro は `getAnimations()` を使わずに、約0.6秒と約1秒で閉じる演出を出た後に読んでいて、検査では見つからない。最初のフレームの記録を読む形に直した | ルール化 HIRANO-968 |
 
 ## 集計できていない範囲
