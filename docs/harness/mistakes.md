@@ -748,6 +748,8 @@
 | 2027-01-02 | HIRANO-924 | guard-misses-equivalent-forms | 認可の照合の写しを見つける検査が、小文字の SQL と `JOIN session` の後の表名のない列を通した（thermos 2本と Opus のレビュー）。悪例に足して見つける形にし、版の一致だけの写しなど残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-924 |
 | 2027-01-02 | HIRANO-924 | docs-claims-unverified-behavior | 認可の照合の部品を使う所の一覧に、下書きと共有・書き出し・保持期間がなく、条件を変えたときに効く範囲を狭く読めた（thermos の保守性と Opus のレビュー）。呼び出し元をたどって書き直した | ルール化待ち HIRANO-724 |
 | 2027-01-02 | HIRANO-924 | duplicated-ast-helpers | 写しを止める検査の試験が、隣の `tests/session-activity-equality.test.mjs` の行番号の計算とソースの読み取りを写していた（thermos の保守性のレビュー）。`tests/helpers/api-source-patterns.mjs` に1つにした | 文章のみ: 重複の検査はルートの試験のファイルの中を見ない |
+| 2027-01-02 | HIRANO-987 | duplicated-ast-helpers | 開発サーバーの試験に、画面側の vite を読み込む処理を `tests/branch-coverage.test.mjs` から写した（thermos の保守性のレビュー）。`tests/helpers/client-vite.mjs` の `loadClientVite` に1つにした | ルール化待ち HIRANO-945 |
+| 2027-01-02 | HIRANO-987 | misleading-name | 開発サーバーの試験の代役の API が、接続を保つ応答を返さないと試験が成り立たないのに、名前が `startApi` で前提が分からなかった（thermos の保守性のレビュー）。`startKeepAliveApi` にした | 文章のみ: 名前が前提まで表すかは、読んで判断するしかない |
 
 ## 集計できていない範囲
 

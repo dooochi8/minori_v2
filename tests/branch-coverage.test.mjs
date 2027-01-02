@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -15,6 +14,7 @@ import { CoverageFailure } from "../scripts/branch-records.mjs";
 import { isMeasured, repositoryRoot, sourceOf } from "../scripts/measured-sources.mjs";
 import { parseShardSpec } from "../scripts/shard-spec.mjs";
 import { branchProgram, renderProgram } from "./helpers/branch-program.mjs";
+import { loadClientVite } from "./helpers/client-vite.mjs";
 import { fuzzOptions } from "./helpers/fuzz-runs.mjs";
 
 const COMPILER_OPTIONS = { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
@@ -61,7 +61,7 @@ function transpiled(text, fileName) {
 }
 
 async function viteTransform() {
-  const { transformWithOxc } = await import(pathToFileURL(createRequire(path.join(repositoryRoot, "apps/client/package.json")).resolve("vite")).href);
+  const { transformWithOxc } = await loadClientVite();
   return (text, file) => transformWithOxc(text, path.join(repositoryRoot, file), { jsx: { runtime: "automatic", development: true }, sourcemap: true });
 }
 
