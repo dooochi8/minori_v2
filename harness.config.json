@@ -524,18 +524,19 @@
     },
     {
       "id": "css-token-definition",
-      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking)-[\\w-]+\\s*:|@property\\s+--(?:color|radius|shadow|ring|space|font|gradient|tracking)-",
+      "pattern": "(?:^|[{;])\\s*--(?:color|radius|shadow|ring|space|font|gradient|tracking|texture)-[\\w-]+\\s*:|@property\\s+--(?:color|radius|shadow|ring|space|font|gradient|tracking|texture)-",
       "include": [
         "apps/client/app/**/*.css"
       ],
       "allow": [
         "apps/client/app/tokens.css"
       ],
-      "message": "デザイントークン（--color-*・--radius-*・--shadow-*・--ring-*・--space-*・--font-*・--gradient-*・--tracking-*）は apps/client/app/tokens.css だけで定義する。画面の CSS では var() で使い、画面ごとの値が要るときは --<画面>-* の名前にする。",
+      "message": "デザイントークン（--color-*・--radius-*・--shadow-*・--ring-*・--space-*・--font-*・--gradient-*・--tracking-*・--texture-*）は apps/client/app/tokens.css だけで定義する。画面の CSS では var() で使い、画面ごとの値が要るときは --<画面>-* の名前にする。",
       "examples": {
         "bad": [
           "  --color-card: #FFFFFF;",
-          ".home { --radius-card: 2rem; }"
+          ".home { --radius-card: 2rem; }",
+          ".home { --texture-grain: none; }"
         ],
         "good": [
           "  --ai-app-accent: var(--color-app-mail);",
