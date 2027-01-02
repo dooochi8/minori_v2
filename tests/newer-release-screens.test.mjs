@@ -66,10 +66,10 @@ test("履歴の全部が表示できないときも、絞り込みやアーカ�
   }
   assert.match(historyHtml(pageOf([], 0), servers["絞り込み"]), /条件に合うAI結果がありません/u);
   assert.match(historyHtml(pageOf([], 0), servers["アーカイブ"]), /アーカイブした結果はありません/u);
-  const home = render(HomeRecentRuns, { history: { kind: "ready", page: pageOf([], 1) }, onRetry: noop });
+  const home = render(HomeRecentRuns, { organizationId: "garden-1", history: { kind: "ready", page: pageOf([], 1) }, onRetry: noop });
   assert.match(home, /この画面では表示できない結果が1件あります/u);
   assert.doesNotMatch(home, /まだAI結果がありません/u);
-  const some = render(HomeRecentRuns, { history: { kind: "ready", page: pageOf([run("run-1")], 2) }, onRetry: noop });
+  const some = render(HomeRecentRuns, { organizationId: "garden-1", history: { kind: "ready", page: pageOf([run("run-1")], 2) }, onRetry: noop });
   assert.match(some, /返信 run-1.*この画面では表示できない結果が2件あります/u);
 });
 

@@ -66,21 +66,14 @@ export default async function aiHistoryOtherGarden({ page, run, step, login, sig
     expect(await gardenSelect.inputValue() === generatedId, `${label}: 生成した園の履歴を開くはず`);
     expect(await entries.evaluateAll((links, id) => links.some((link) => link.getAttribute("href").includes(id)), runId), `${label}: 生成した実行が履歴にあるはず`);
   };
-  const leaveTo = async (link) => {
-    await link.click();
-    const discard = page.getByRole("dialog", { name: "入力内容を破棄しますか？" }).getByRole("button", { name: "破棄して移動", exact: true });
-    await discard.or(page.getByRole("heading", { name: "AI結果", exact: true, level: 1 })).first().waitFor();
-    if (await discard.count() > 0) await discard.click();
-  };
-
   for (const app of LINKED_APPS) {
     const { bookmark, runId } = await generateInOtherGarden(app);
     await openBookmark(app, bookmark);
     await page.goto(bookmark.replace(runId, "run-does-not-exist"));
     const history = page.getByRole("link", { name: "AI結果の履歴を開く", exact: true });
     await history.waitFor();
-    await step(`${app.screen} › 選んでいる園と違う園の実行の URL を開く → 実行の園に切り替わり、「AI結果の履歴を開く」が出る`, { screen: app.screen });
-    await leaveTo(history);
+    await step(`${app.screen} › 選んでいる園と違う園の、見つからない実行の URL を開く → 実行の園に切り替わり、「AI結果の履歴を開く」が出る`, { screen: app.screen });
+    await history.click();
     await assertHistoryOfGeneratedGarden(app.screen, runId);
     await step(`${app.screen} › 「AI結果の履歴を開く」→ 生成した園の履歴に、今回の生成がある`, { screen: "runs" });
   }
@@ -88,18 +81,24 @@ export default async function aiHistoryOtherGarden({ page, run, step, login, sig
   for (const app of NAVIGATED_APPS) {
     const { bookmark, runId } = await generateInOtherGarden(app);
     await openBookmark(app, bookmark);
-    await leaveTo(navigation.getByRole("link", { name: "AI結果", exact: true }));
+    await navigation.getByRole("link", { name: "AI結果", exact: true }).click();
     await assertHistoryOfGeneratedGarden(app.screen, runId);
     await step(`${app.screen} › ナビの「AI結果」→ 生成した園の履歴に、今回の生成がある`, { screen: "runs" });
   }
 
-  await entries.first().click();
-  await page.waitForURL((url) => url.pathname.startsWith("/runs/"));
-  await page.getByRole("link", { name: "← AI結果の一覧へ戻る", exact: true }).click();
-  await page.waitForURL((url) => url.pathname === "/runs");
-  await entries.first().or(noEntries).waitFor();
-  expect(await gardenSelect.inputValue() === generatedId, "詳細から戻っても、生成した園の履歴のはず");
-  await step("run › 「← AI結果の一覧へ戻る」→ 生成した園の履歴のまま", { screen: "runs" });
+  for (const [name, link] of [
+    ["← AI結果の一覧へ戻る", page.getByRole("link", { name: "← AI結果の一覧へ戻る", exact: true })],
+    ["ナビ「AI結果」", navigation.getByRole("link", { name: "AI結果", exact: true })],
+  ]) {
+    await entries.first().click();
+    await page.waitForURL((url) => url.pathname.startsWith("/runs/"));
+    await page.getByRole("region", { name: "対象の園" }).waitFor();
+    await link.click();
+    await page.waitForURL((url) => url.pathname === "/runs");
+    await entries.first().or(noEntries).waitFor();
+    expect(await gardenSelect.inputValue() === generatedId, `詳細の${name}は、生成した園の履歴を開くはず`);
+    await step(`run › ${name} → 生成した園の履歴のまま`, { screen: "runs" });
+  }
 
   await gardenSelect.selectOption(selectedId);
   await noEntries.waitFor();

@@ -1,6 +1,5 @@
 import { isTextFeatureId, type TextFeatureId } from "@minori/contracts";
 import { Link } from "react-router";
-import { usePageParams } from "../platform/use-page-params";
 import { ScreenLink } from "../screen-transition";
 import type { ReactNode } from "react";
 
@@ -263,15 +262,16 @@ export function RunStateSummary({
 
 export function RunDetailHeading({
   title,
+  historyPath,
   children,
 }: {
   readonly title: string;
+  readonly historyPath: string;
   readonly children?: ReactNode;
 }) {
-  const [params] = usePageParams();
   return (
     <header className="ai-results-detail__heading">
-      <BackLink destination="AI結果の一覧" to={aiRunHistoryPath(params.get("organizationId"))} />
+      <BackLink destination="AI結果の一覧" to={historyPath} />
       <h1>{title}</h1>
       {children}
     </header>
@@ -342,7 +342,7 @@ export function RunDetailView({
   const feedback = feedbackTarget(run);
   return (
     <>
-      <RunDetailHeading title={featureLabel(run.featureId)}>
+      <RunDetailHeading title={featureLabel(run.featureId)} historyPath={aiRunHistoryPath(run.organizationId)}>
         <p className="ai-results-detail__status">
           <RunStatusChip run={run} />
           {observing ? <span className="ai-results-detail__observing">状態を確認中</span> : null}

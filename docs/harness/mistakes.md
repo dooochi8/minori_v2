@@ -750,6 +750,10 @@
 | 2027-01-02 | HIRANO-924 | duplicated-ast-helpers | 写しを止める検査の試験が、隣の `tests/session-activity-equality.test.mjs` の行番号の計算とソースの読み取りを写していた（thermos の保守性のレビュー）。`tests/helpers/api-source-patterns.mjs` に1つにした | 文章のみ: 重複の検査はルートの試験のファイルの中を見ない |
 | 2027-01-02 | HIRANO-987 | duplicated-ast-helpers | 開発サーバーの試験に、画面側の vite を読み込む処理を `tests/branch-coverage.test.mjs` から写した（thermos の保守性のレビュー）。`tests/helpers/client-vite.mjs` の `loadClientVite` に1つにした | ルール化待ち HIRANO-945 |
 | 2027-01-02 | HIRANO-987 | misleading-name | 開発サーバーの試験の代役の API が、接続を保つ応答を返さないと試験が成り立たないのに、名前が `startApi` で前提が分からなかった（thermos の保守性のレビュー）。`startKeepAliveApi` にした | 文章のみ: 名前が前提まで表すかは、読んで判断するしかない |
+| 2027-01-02 | HIRANO-973 | history-link-without-garden | ホームの「すべて見る」に、園を持たない `"/runs"` の直書きを残した。園の指定を必須にした関数を通らずに、同じ不具合をまた書ける（thermos の2人のレビュー）。直書きを止めるルールを足し、直す前の書き方で落ちることを確かめた | ルール化 HIRANO-973 |
+| 2027-01-02 | HIRANO-973 | frame-given-selected-garden | 詳細の画面が、表示中の園ではなく選んでいる園を画面の枠に渡し、同じ画面のナビと「一覧へ戻る」が別の園の履歴を開いた（thermos の2人のレビュー）。メールの同じ渡し間違いは、全 App の試験が先に見つけた。詳細の試験を、戻るリンクだけでなく画面の全部の履歴リンクを見る形にした | 文章のみ: どの園を表示しているかは画面ごとに決まり、型の同じ2つの状態を機械で見分けられない。画面ごとの試験で止める |
+| 2027-01-02 | HIRANO-973 | untested-branch | 履歴の画面から書き出す園を、選んでいる園に戻しても試験が全部通った（thermos のバグ担当のレビュー）。書き出しの要求の園を見る試験を足した | ルール化 HIRANO-717 |
+| 2027-01-02 | HIRANO-973 | docs-claims-unverified-behavior | 検証レシピに「ナビも表示中の園を開く」「生成した実行の URL で履歴のリンクが出る」と書いたが、前者は詳細の画面で、後者はぬりえ・イラストで違った（thermos の2人のレビュー）。詳細を直し、リンクは見つからない実行の URL で出ると書き直した | ルール化待ち HIRANO-724 |
 
 ## 集計できていない範囲
 

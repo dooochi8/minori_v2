@@ -253,6 +253,21 @@ Object.assign(REGEX_RULE_FORMS, {
       "@property": "@property --color-card {",
     },
   },
+  "history-link-without-garden": {
+    lineLimit: LINE_LIMIT,
+    family: "文字列",
+    bad: {
+      属性: `<Link to="/runs">`,
+      波括弧: `<Link to={"/runs"}>`,
+      単引用符: `<Link to={'/runs'}>`,
+      括弧: `<Link to={("/runs")}>`,
+      テンプレート: "<Link to={`/runs`}>",
+      直書きの園: "<Link to={`/runs?organizationId=${id}`}>",
+      a_要素: `<a href="/runs">`,
+      createElement: `createElement(Link, { to: "/runs" })`,
+      引用符つきのキー: `createElement("a", { "href": "/runs" })`,
+    },
+  },
   "secret-literal": {
     family: "不適用",
     reason: "値の形で検出するルールで、別名・分割代入・呼び出しの言い換えは値そのものを変えない。鍵の形の言い換え（大文字小文字・前置き）は harness.config.json の examples が固定する。この試験ファイルは repository 範囲で検査されるので、鍵の形の文字列を置かない。",

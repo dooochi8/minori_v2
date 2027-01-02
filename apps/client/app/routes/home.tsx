@@ -135,7 +135,7 @@ export default function Home() {
             <p className="file-upload-home-lead">{IMAGE_PREP_PURPOSE}</p>
             <ScreenLink className="file-upload-home-link" to="/image-prep" transition="forward">画像を準備する<OpenArrow /></ScreenLink>
           </section>
-          {gardenId === null ? null : <HomeRecentRuns history={historyView} onRetry={history.refresh} />}
+          {gardenId === null ? null : <HomeRecentRuns organizationId={gardenId} history={historyView} onRetry={history.refresh} />}
         </div>
         <section className="app-section home-apps" aria-labelledby="apps-title">
           <div className="section-heading">

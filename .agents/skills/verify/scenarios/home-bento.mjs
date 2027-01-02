@@ -73,7 +73,7 @@ export default async function homeBento({ page, step, login, logout, signedInHom
   expect(await leadName(page) === initial[0], `お気に入りがないときは、いつもの並びの先頭のまま: ${await leadName(page)}`);
   const recent = page.getByRole("region", { name: "最近のAI結果" });
   await recent.getByText("まだAI結果がありません").waitFor();
-  expect(await recent.getByRole("link", { name: "AI結果をすべて見る" }).getAttribute("href") === "/runs", "「すべて見る」は /runs へ");
+  expect(await recent.getByRole("link", { name: "AI結果をすべて見る" }).getAttribute("href") === `/runs?organizationId=${owner.garden.organizationId}`, "「すべて見る」は、ホームに出している園の履歴へ");
   await step("home › いつもの並びで App のカードを置き、最近のAI結果（まだない）と画像の準備を横に置く", { screen: "home", fullPage: true });
 
   const coming = page.locator('.ai-app-card[data-available="false"]');

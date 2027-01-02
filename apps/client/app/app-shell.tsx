@@ -17,7 +17,7 @@ import {
   readNavOrigin,
   type NavItem,
 } from "./app-navigation";
-import { shownGardenHistoryPath } from "./ai-results/paths";
+import { useHistoryPath } from "./ai-results/history-garden";
 import { DeletionPendingGate } from "./account-deletion/components";
 import { UpdateRequiredGate } from "./app-update/update-required-gate";
 import { ConsentGate } from "./consent/components";
@@ -243,8 +243,9 @@ export function AppFrame({
 }: AppFrameProps) {
   const gardenNotice = shellGardenNotice(gardenState);
   const gardenNoticeCopy = gardenNotice === null ? null : GARDEN_NOTICE_COPY[gardenNotice];
+  const historyPath = useHistoryPath(gardenState);
   const items = navItems(showsManagementNavigation(user.id, gardenState))
-    .map((item) => item.id === "runs" ? { ...item, to: shownGardenHistoryPath(gardenState) } : item);
+    .map((item) => item.id === "runs" ? { ...item, to: historyPath } : item);
   const navigationBusy = gardenState.kind === "loading";
   const origin = readNavOrigin(useLocation().state);
   const navigationType = useNavigationType();

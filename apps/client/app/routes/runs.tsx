@@ -55,7 +55,7 @@ export default function Runs() {
 
         <div className="ai-results-context">
           <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
-          {notMember && garden !== undefined ? (
+          {garden !== undefined && notMember ? (
             <AiResultMessage title="開こうとした園のAI結果は表示できません">
               現在所属している園の結果だけを表示できます。下に出しているのは「{garden.name}」の結果です。
             </AiResultMessage>

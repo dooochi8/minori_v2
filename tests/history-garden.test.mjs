@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { GARDEN, json, organizations } from "./helpers/text-app-server.mjs";
 
-const { findAll, gardenSelect, messages, open, renderSignedInRoute, type, waitUntil, window } = await import("./helpers/text-compose-screen.mjs");
+const { button, findAll, gardenSelect, messages, open, press, renderSignedInRoute, type, waitUntil, window } = await import("./helpers/text-compose-screen.mjs");
 const { ALL_APPS } = await import("./helpers/all-app-screens.mjs");
 const { ACCEPTANCE_RECOVERY } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
 const { default: Run } = await import("../apps/client/dist/types/app/routes/run.js");
@@ -28,9 +28,10 @@ const reach = async (view, condition, message) => assert.equal(await waitUntil(c
 
 const isImage = ({ featureId }) => ACCEPTANCE_RECOVERY[featureId].kind === "check_history_instead";
 
+const KEEPS_INPUT_ON_403 = new Set(["youroku"]);
 const RUN_ENDINGS = {
   "結果を開けた": { intercept: null, links: () => 0 },
-  "403で開けない": { intercept: 403, links: (app) => isImage(app) || app.featureId === "youroku" ? 1 : 0 },
+  "403で開けない": { intercept: 403, links: (app) => isImage(app) || KEEPS_INPUT_ON_403.has(app.featureId) ? 1 : 0 },
   "404で開けない": { intercept: 404, links: (app) => isImage(app) ? 1 : 0 },
 };
 
@@ -56,18 +57,21 @@ for (const app of Object.values(ALL_APPS)) {
   }
 }
 
-test("所属が1園だけなら、ナビの履歴のリンクに園の指定を付けない", async () => {
+test("所属が1園だけでも、ナビの履歴のリンクはその園を指定する", async () => {
   const view = await open(ALL_APPS.seisaku);
   try {
-    assert.deepEqual(historyLinks(view.container), Array(NAVIGATIONS).fill("/runs"));
+    assert.deepEqual(historyLinks(view.container), Array(NAVIGATIONS).fill(`/runs?organizationId=${GARDEN}`));
   } finally { view.unmount(); }
 });
 
-async function openRoute(Screen, url, { ids = GARDENS, ready, path } = {}) {
+async function openRoute(Screen, url, { ids = GARDENS, ready, path, answerGardens } = {}) {
   window.sessionStorage.clear();
   const asked = [];
-  const respond = (requested) => {
+  const exported = [];
+  const respond = (requested, init) => {
     const { pathname, searchParams } = new URL(requested, "http://screen.invalid");
+    if (pathname === "/api/v1/organizations" && answerGardens !== undefined) return answerGardens();
+    if (pathname === "/api/v1/exports") exported.push(JSON.parse(init.body).organization_id);
     if (pathname.startsWith("/api/v1/ai-runs/")) return json({ code: "NOT_FOUND", message: "見つかりません。" }, 404);
     const organizationId = /^\/api\/v1\/organizations\/([^/]+)\/ai-runs$/u.exec(pathname)?.[1] ?? searchParams.get("organization_id");
     if (organizationId === undefined || organizationId === null || !pathname.endsWith("/ai-runs")) return undefined;
@@ -76,7 +80,7 @@ async function openRoute(Screen, url, { ids = GARDENS, ready, path } = {}) {
   };
   const view = await renderSignedInRoute(Screen, url, organizations(ids), ready, { respond, path });
   assert.equal(view.ready, true, view.container.textContent.slice(0, 300));
-  return { ...view, asked };
+  return { ...view, asked, exported };
 }
 
 const savedGarden = () => JSON.parse(window.sessionStorage.getItem(GARDEN_SELECTION_KEY) ?? "null")?.gardenId ?? null;
@@ -128,12 +132,37 @@ for (const ids of [GARDENS, [GARDEN]]) {
   });
 }
 
-test("履歴から開いた詳細の「AI結果の一覧へ戻る」は、詳細と同じ園の履歴へ戻る", async () => {
-  const backLink = (container) => findAll(container, (node) => node.tagName === "A" && node.textContent === "← AI結果の一覧へ戻る")[0];
-  for (const [search, back] of [[`?organizationId=${GENERATED_GARDEN}`, HISTORY_OF_GENERATED], ["", "/runs"]]) {
-    const view = await openRoute(Run, `/runs/run-1${search}`, { path: "/runs/:runId", ready: (container) => backLink(container) !== undefined });
-    try {
-      assert.equal(backLink(view.container).getAttribute("href"), back);
-    } finally { view.unmount(); }
-  }
+test("園を指定した履歴で「書き出す」を押すと、表示している園だけを書き出す", async () => {
+  const view = await openHistory(`?organizationId=${GENERATED_GARDEN}`);
+  try {
+    await press(button(view.container, "書き出す"));
+    await reach(view, () => view.exported.length > 0, "書き出しを頼むはず");
+    assert.deepEqual(view.exported, [GENERATED_GARDEN]);
+  } finally { view.unmount(); }
 });
+
+for (const [name, answer] of [["取れなかった", () => json({ code: "INTERNAL_ERROR", message: "失敗しました。" }, 500)], ["まだ取れていない", () => new Promise(() => {})]]) {
+  test(`園の一覧が${name}とき、ナビの履歴のリンクは URL の園の指定を引き継ぐ`, async () => {
+    for (const [search, expected] of [[`?organizationId=${GENERATED_GARDEN}`, HISTORY_OF_GENERATED], ["", "/runs"]]) {
+      const view = await openHistory(search, { answerGardens: answer, ready: (container) => historyLinks(container).length > 0 });
+      try {
+        assert.deepEqual(historyLinks(view.container), Array(NAVIGATIONS).fill(expected));
+      } finally { view.unmount(); }
+    }
+  });
+}
+
+for (const [name, search, ids, garden] of [
+  ["選んでいる園と違う園を指定した", `?organizationId=${GENERATED_GARDEN}`, GARDENS, GENERATED_GARDEN],
+  ["園の指定がなく、所属が1園の", "", [GARDEN], GARDEN],
+  ["所属していない園を指定した", "?organizationId=garden-left", GARDENS, GARDEN],
+]) {
+  test(`${name}詳細では、ナビも「AI結果の一覧へ戻る」も同じ園の履歴を開く`, async () => {
+    const expected = Array(NAVIGATIONS + 1).fill(`/runs?organizationId=${garden}`);
+    const view = await openRoute(Run, `/runs/run-1${search}`, { ids, path: "/runs/:runId", ready: (container) => historyLinks(container).length === expected.length });
+    try {
+      await reach(view, () => historyLinks(view.container).includes(expected[0]), "園が決まるはず");
+      assert.deepEqual(historyLinks(view.container), expected);
+    } finally { view.unmount(); }
+  });
+}
