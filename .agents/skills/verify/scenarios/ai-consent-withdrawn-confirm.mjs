@@ -1,10 +1,11 @@
 import { COMPOSE_FILLS } from "./support/compose-inputs.mjs";
 import { AI_RUN_ACCEPTANCE } from "./support/held-acceptance.mjs";
+import { withNewTab } from "./support/tabs.mjs";
 
 export const feature = "ai-compose";
 export const screens = ["mail", "seisaku", "settings", "runs"];
 
-const WITHDRAWN = "外部のAI事業者へ送る許可がないため、受付状況を確認できませんでした。この画面を閉じずに、ブラウザの別の画面で minori の作成画面を開いて許可してから、もう一度「受付状況を確認」を押してください。";
+const WITHDRAWN = "外部のAI事業者へ送る許可がないため、受付状況を確認できませんでした。この画面を閉じずに、別の画面か別の端末のブラウザで minori の作成画面を開いて許可し、この画面に戻って、もう一度「受付状況を確認」を押してください。";
 const screensUnderTest = [
   { screen: "mail", generate: "返信文面を生成", field: "#mail-original-email" },
   { screen: "seisaku", generate: "製作レシピを生成", field: "#seisaku-materials" },
@@ -27,12 +28,10 @@ export default async function aiConsentWithdrawnConfirm({ page, context, run, st
   const button = (name) => page.getByRole("button", { name, exact: true });
   const editor = page.getByRole("region", { name: "下書きの編集と保存" });
 
-  async function inAnotherTab(path, operate) {
-    const tab = await context.newPage();
+  const inAnotherTab = (path, operate) => withNewTab(context, async (tab) => {
     await tab.goto(path);
     await operate(tab.getByRole("region", { name: "外部のAI事業者へ送る許可" }), tab);
-    await tab.close();
-  }
+  });
   const withdraw = () => inAnotherTab("/settings", async (consent) => {
     await consent.getByRole("button", { name: "許可を取り消す", exact: true }).click();
     await consent.getByRole("button", { name: "許可を取り消す", exact: true }).click();

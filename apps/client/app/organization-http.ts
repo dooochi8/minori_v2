@@ -1,4 +1,4 @@
-import { AI_ACCEPTANCE_REPLAY, AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, QUOTA_EXCEEDED_CODE, TEXT_HTTP_MAX_BYTES, type AiAcceptanceRefusalCode, type TextShare } from "@minori/contracts";
+import { AI_FEATURE_SUSPENDED_CODE, AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_CODE, isOneOf, isPublicApiError, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, decodeTextShare, ORGANIZATION_AI_KEY_UNAVAILABLE_CODE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_COST_STOPPED_CODE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, QUOTA_EXCEEDED_CODE, TEXT_HTTP_MAX_BYTES, type FORM_RUN_REPLAY, type FormRunRefusalCode, type TextShare } from "@minori/contracts";
 
 import { isConsentRequiredCode, readRejectionCode } from "./api-mutation.js";
 import { restoreSession, type SessionState } from "./app-shell-model.js";
@@ -27,12 +27,13 @@ const ACCEPTANCE_REJECTIONS = {
   [EXTERNAL_AI_CONSENT_REQUIRED_CODE]: { status: 403, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, reason: "external_ai_consent_required" },
   [ORGANIZATION_AI_KEY_UNAVAILABLE_CODE]: { status: 403, message: ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, reason: "ai_key_unavailable" },
   [ORGANIZATION_COST_STOPPED_CODE]: { status: 429, message: ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, reason: "search_cost_stopped" },
-} as const satisfies Readonly<Record<AiAcceptanceRefusalCode, Readonly<{ status: 403 | 429; message: string; reason: string }>>>;
-type RejectionWith<Replay extends (typeof AI_ACCEPTANCE_REPLAY)[AiAcceptanceRefusalCode]> = {
-  [Code in AiAcceptanceRefusalCode]: (typeof AI_ACCEPTANCE_REPLAY)[Code] extends Replay ? (typeof ACCEPTANCE_REJECTIONS)[Code]["reason"] : never;
-}[AiAcceptanceRefusalCode];
-export type ReplayRefusal = RejectionWith<"refused">;
-export type TextAcceptanceRejection = ReplayRefusal | RejectionWith<"returns_run">;
+} as const satisfies Readonly<Record<FormRunRefusalCode, Readonly<{ status: 403 | 429; message: string; reason: string }>>>;
+export type TextAcceptanceRejection = (typeof ACCEPTANCE_REJECTIONS)[FormRunRefusalCode]["reason"];
+export type ReplayRefusal = {
+  [Code in FormRunRefusalCode]: (typeof FORM_RUN_REPLAY)[Code] extends "refused" ? (typeof ACCEPTANCE_REJECTIONS)[Code]["reason"] : never;
+}[FormRunRefusalCode];
+export const TEXT_ACCEPTANCE_REJECTIONS: readonly TextAcceptanceRejection[] = Object.values(ACCEPTANCE_REJECTIONS).map(({ reason }) => reason);
+export const isTextAcceptanceRejection = (reason: string): reason is TextAcceptanceRejection => isOneOf(TEXT_ACCEPTANCE_REJECTIONS, reason);
 export class TextAcceptanceRejectedError extends Error {
   constructor(readonly reason: TextAcceptanceRejection) { super(reason); }
 }
@@ -41,7 +42,7 @@ export const isOrganizationIdentifier = (value: unknown): value is string => typ
 export const pathSegment = (value: string) => { if (!isOrganizationIdentifier(value)) throw new TextClientError("invalid"); return encodeURIComponent(value); };
 const limits = { maxBytes: TEXT_HTTP_MAX_BYTES, tooLargeError: "TEXT_RESPONSE_TOO_LARGE", missingBodyError: "TEXT_RESPONSE_MISSING" };
 
-function isAcceptanceRefusalCode(code: string): code is AiAcceptanceRefusalCode {
+function isAcceptanceRefusalCode(code: string): code is FormRunRefusalCode {
   return Object.hasOwn(ACCEPTANCE_REJECTIONS, code);
 }
 

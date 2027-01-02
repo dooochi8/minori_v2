@@ -43,7 +43,7 @@ export const UNCONFIRMED = {
   "外部AIの許可の取り消し（403）": {
     situation: "external_ai_consent_required",
     answer: answerToRunPost(() => json({ code: EXTERNAL_AI_CONSENT_REQUIRED_CODE, message: EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE }, 403)),
-    next: "ブラウザの別の画面で minori の作成画面を開いて許可してから、もう一度「受付状況を確認」を押してください。",
+    next: "別の画面か別の端末のブラウザで minori の作成画面を開いて許可し、この画面に戻って、もう一度「受付状況を確認」を押してください。",
   },
 };
 

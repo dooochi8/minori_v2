@@ -14,7 +14,7 @@ const REVIEWED_STATUS_ONLY = {
   "apps/client/app/invitations/accept.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
   "apps/client/app/invitations/model.ts": { "status-branch:429": { count: 1, reason: "招待の 429 は INVITATION_RATE_LIMITED だけ" } },
   "apps/client/app/organization-http.ts": {
-    "status-only-lookup:null": { count: 1, reason: "受付の拒否の表に status があるかだけを見て本文を読む入口。扱いは次の find で status・code・message の組で決める" },
+    "status-only-lookup:null": { count: 1, reason: "受付の拒否の表に status があるかだけを見て本文を読む入口。扱いは matchedAcceptanceRejection が status・code・message の組で決める" },
     "status-branch:403": { count: 1, reason: "受付の拒否の本文を読めないときは code が分からないので、権限の拒否として受ける" },
     "status-branch:409": { count: 1, reason: "文章 API の 409（REVISION_CONFLICT・AUTHORIZATION_CHANGED・IDEMPOTENCY_PAYLOAD_CONFLICT・IDEMPOTENCY_RESULT_EXPIRED・RESTORE_RECEIPT_EXPIRED）と、文章の受付の 409 IDEMPOTENCY_CONFLICT の受け皿。どれも保存先の状態が送った時と変わった扱いで、画面は読み直しを案内する" },
   },

@@ -5,7 +5,7 @@ import { GARDEN, json } from "./helpers/text-app-server.mjs";
 import { KEEPS_WRITING, UNCONFIRMED, isRunPost, revealAndAssertBlank } from "./helpers/unconfirmed-endings.mjs";
 
 const { APPS, EHON, GEKI, YOUROKU, act, brokenStorage, button, byId, confirmInputs, contracts, editor, editorSaved, findAll, gardenSelect, messages, open, press, sendAgain, sent, shareChoices, submitForm, type, waitUntil } = await import("./helpers/text-compose-screen.mjs");
-const { TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
+const { TEXT_ACCEPTANCE_REJECTIONS, TEXT_CLIENT_ERROR_CODES } = await import("../apps/client/dist/types/app/organization-http.js");
 const { classifyTextSubmissionFailure, textRunClosing } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { textRecovery, textRefusedRun } = await import("../apps/client/dist/types/app/acceptance-recovery/table.js");
 
@@ -461,4 +461,15 @@ test("受付の確かめ直しは、どの種類の失敗で終わっても、Ap
     } else if (ending.reason === "unauthorized") assert.equal(textRunClosing(featureId, ending.reason), "erase_and_close", label);
     else assert.notEqual(textRefusedRun(featureId, ending.reason), null, `${label}: 権限の失敗でないのに、次の操作がないまま閉じる`);
   }
+});
+
+test("受付を断られた理由は、受付済みの再送にも返る理由を確かめ直したときだけ、受付不明に残す", () => {
+  const refusedReplays = Object.entries(contracts.FORM_RUN_REPLAY).filter(([, replay]) => replay === "refused");
+  const kept = TEXT_ACCEPTANCE_REJECTIONS.filter((reason) => {
+    const ends = (delivery) => classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: false, target: "new_run", delivery });
+    assert.match(ends("first").kind, /^(quota|suspended)_rejected$/u, `${reason}：最初の送信なら受け付けられていない`);
+    return ends("confirmation").kind === "acceptance_unknown";
+  });
+  assert.equal(kept.length, refusedReplays.length);
+  assert.deepEqual(kept, ["external_ai_consent_required"]);
 });

@@ -161,7 +161,8 @@ for (const app of Object.values(ALL_APPS)) {
       await press(button(view.container, CONFIRM));
       await reach(view, () => editorSaved(view.container), "最初の結果を開くはず");
       const [first, ...again] = posts(view);
-      assert.equal(again.length, Object.values(UNCONFIRMED).filter(({ situation }) => situation !== "unavailable").length + 1);
+      const stoppedBeforePost = Object.values(UNCONFIRMED).filter(({ situation }) => situation === "unavailable");
+      assert.equal(again.length, Object.keys(UNCONFIRMED).length - stoppedBeforePost.length + 1);
       for (const { key, body } of again) assert.deepEqual({ key, body }, { key: first.key, body: first.body });
     });
 
@@ -200,10 +201,10 @@ for (const app of Object.values(ALL_APPS)) {
       const again = { ...app, generate: app.generate.replace(/を生成$/u, "を再生成") };
       await send(view, app);
       await reach(view, () => editorSaved(container), "最初の生成は終わるはず");
-      for (const round of [1, 2]) {
+      for (const [round, ending] of [[1, "受付状態の食い違い（409）"], [2, "外部AIの許可の取り消し（403）"]]) {
         if (app.confirmsEverySend) await passInputCheck(view, app);
         await loseAcceptanceAgain(view, again);
-        server.intercept = UNCONFIRMED["受付状態の食い違い（409）"].answer;
+        server.intercept = UNCONFIRMED[ending].answer;
         await press(button(container, CONFIRM));
         await reach(view, () => button(container, RELEASE) !== undefined, `${round} 回目も解除できるはず`);
         assert.equal(button(container, "解除する") === undefined, true, `${round} 回目の確認はまだ開かない`);

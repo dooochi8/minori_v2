@@ -5,7 +5,7 @@ import { AI_FEATURE_SUSPENDED_CODE } from "./ops.js";
 
 export const QUOTA_EXCEEDED_CODE = "QUOTA_EXCEEDED";
 
-export const AI_ACCEPTANCE_REPLAY = {
+export const FORM_RUN_REPLAY = {
   [QUOTA_EXCEEDED_CODE]: "returns_run",
   [AI_FEATURE_SUSPENDED_CODE]: "returns_run",
   [EXTERNAL_AI_CONSENT_REQUIRED_CODE]: "refused",
@@ -13,4 +13,4 @@ export const AI_ACCEPTANCE_REPLAY = {
   [ORGANIZATION_COST_STOPPED_CODE]: "returns_run",
 } as const satisfies Record<string, "returns_run" | "refused">;
 
-export type AiAcceptanceRefusalCode = keyof typeof AI_ACCEPTANCE_REPLAY;
+export type FormRunRefusalCode = keyof typeof FORM_RUN_REPLAY;
