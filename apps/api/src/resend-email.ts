@@ -18,10 +18,6 @@ interface ResendSettings {
   readonly from: string;
 }
 
-interface ResendInvitationSettings extends ResendSettings {
-  readonly origin: string;
-}
-
 interface ResendEmail {
   readonly to: string;
   readonly subject: string;
@@ -34,13 +30,11 @@ type ResendFailure =
 
 type ResendOutcome = { readonly kind: "sent" } | ResendFailure;
 
-function resendSettings(bindings: CloudflareBindings): ResendSettings | undefined {
-  if (bindings.AUTH_EMAIL_DELIVERY !== "resend") return undefined;
-  const apiKey = bindings.RESEND_API_KEY;
-  const from = bindings.AUTH_EMAIL_FROM;
-  if (!apiKey || !from) return undefined;
-  return { apiKey, from };
-}
+export type ResendConfig =
+  | { readonly kind: "unconfigured" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "verification_only"; readonly settings: ResendSettings }
+  | { readonly kind: "configured"; readonly settings: ResendSettings; readonly origin: string };
 
 function webOrigin(value: string | undefined): string | undefined {
   if (value === undefined || !URL.canParse(value)) return undefined;
@@ -48,19 +42,15 @@ function webOrigin(value: string | undefined): string | undefined {
   return url.protocol === "https:" || url.protocol === "http:" ? url.origin : undefined;
 }
 
-function resendInvitationSettings(bindings: CloudflareBindings): ResendInvitationSettings | undefined {
-  const settings = resendSettings(bindings);
+export function parseResendConfig(bindings: CloudflareBindings): ResendConfig {
+  const mode: string | undefined = bindings.AUTH_EMAIL_DELIVERY;
+  if (mode === undefined || mode === "unavailable") return { kind: "unconfigured" };
+  const apiKey = bindings.RESEND_API_KEY;
+  const from = bindings.AUTH_EMAIL_FROM;
+  if (mode !== "resend" || !apiKey || !from) return { kind: "invalid" };
+  const settings = { apiKey, from };
   const origin = webOrigin(bindings.AUTH_TRUSTED_ORIGIN);
-  if (settings === undefined || origin === undefined) return undefined;
-  return { ...settings, origin };
-}
-
-export function isResendConfigured(bindings: CloudflareBindings): boolean {
-  return resendSettings(bindings) !== undefined;
-}
-
-export function isResendInvitationConfigured(bindings: CloudflareBindings): boolean {
-  return resendInvitationSettings(bindings) !== undefined;
+  return origin === undefined ? { kind: "verification_only", settings } : { kind: "configured", settings, origin };
 }
 
 async function postResendEmail(
@@ -118,9 +108,9 @@ export function createResendVerificationEmailSender(
   send: typeof fetch,
 ): VerificationEmailSender {
   return async (delivery, { bindings }) => {
-    const settings = resendSettings(bindings);
-    if (settings === undefined) throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
-    const outcome = await postResendEmail(send, settings, {
+    const config = parseResendConfig(bindings);
+    if (config.kind !== "configured" && config.kind !== "verification_only") throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
+    const outcome = await postResendEmail(send, config.settings, {
       to: delivery.to,
       subject: VERIFICATION_EMAIL_SUBJECT,
       text: verificationEmailText(delivery),
@@ -157,12 +147,12 @@ export function createResendInvitationEmailSender(
   send: typeof fetch,
 ): InvitationDeliveryAdapter {
   return async (delivery, { bindings }) => {
-    const settings = resendInvitationSettings(bindings);
-    if (settings === undefined) throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
-    const outcome = await postResendEmail(send, settings, {
+    const config = parseResendConfig(bindings);
+    if (config.kind !== "configured") throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
+    const outcome = await postResendEmail(send, config.settings, {
       to: delivery.email,
       subject: INVITATION_EMAIL_SUBJECT,
-      text: invitationEmailText(settings.origin, delivery),
+      text: invitationEmailText(config.origin, delivery),
     });
     if (outcome.kind === "sent") return;
     console.warn(JSON.stringify({ event: "invitation_email_not_sent", outcome }));

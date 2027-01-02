@@ -33,7 +33,7 @@ import {
 } from "@minori/contracts";
 
 import worker, { createApp } from "../../dist/index.js";
-import { readAiWorkerRuntime } from "../../dist/transport/ai-runs/worker-runtime.js";
+import { configuredAiWorkerRuntime } from "./configured-ai-worker.mjs";
 import { externalAiConsentStatement } from "./external-ai-consent.mjs";
 import { gardenMemberStatements } from "./garden-member.mjs";
 import { createMigratedLocalStorage } from "./local-d1-r2.mjs";
@@ -129,8 +129,7 @@ export async function createWorkerFixture(t, aiVars) {
   }
   const call = (path, init, callEnv = env) => worker.fetch(request(path, init), callEnv, executionContext);
   async function acceptWithoutDispatch(featureId, cookie, key, acceptedEnv = env, path = runsPath) {
-    const runtime = readAiWorkerRuntime(acceptedEnv);
-    assert.notEqual(runtime, undefined);
+    const runtime = configuredAiWorkerRuntime(acceptedEnv);
     const acceptOnly = createApp({}, { featureManifest: runtime.featureManifest, aiAcceptance: runtime.acceptance });
     const accepted = await acceptOnly.request(request(path, { cookie, key, body: { feature_id: featureId, input: FEATURE_INPUTS[featureId].input, file_ids: [] } }), undefined, acceptedEnv);
     assert.equal(accepted.status, 202, await accepted.clone().text());

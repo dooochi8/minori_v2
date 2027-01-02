@@ -25,6 +25,11 @@ export function isFunctionLike(node) {
   return ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
 }
 
+export function exits(statement) {
+  if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return true;
+  return ts.isBlock(statement) && statement.statements.length > 0 && exits(statement.statements.at(-1));
+}
+
 export function returnedExpressions(fn) {
   if (!fn.body) return [];
   if (!ts.isBlock(fn.body)) return [fn.body];
@@ -92,6 +97,12 @@ export const isTextLiteral = (node) => node !== undefined && ts.isStringLiteralL
 export function memberName(node) {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
   return ts.isElementAccessExpression(node) && isTextLiteral(node.argumentExpression) ? node.argumentExpression.text : null;
+}
+
+export function valueKey(expression) {
+  const target = withoutTransparentWrappers(expression);
+  const name = memberName(target);
+  return name === null ? target.getText() : `${valueKey(target.expression)}.${name}`;
 }
 
 export function moduleBindings(source, modules, wanted) {

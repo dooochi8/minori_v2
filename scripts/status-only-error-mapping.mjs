@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { COMPARISON_OPERATORS, EQUALITY_OPERATORS, INEQUALITY_OPERATORS, calleeName, constInitializer, declarationOf, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { COMPARISON_OPERATORS, EQUALITY_OPERATORS, INEQUALITY_OPERATORS, calleeName, constInitializer, declarationOf, exits, isFunctionLike, lineOf, outermostTransparentWrapper, singleFileChecker, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const CODED_REJECTION_STATUSES = [403, 409, 429];
 const CODED = new Set(CODED_REJECTION_STATUSES);
@@ -26,11 +26,6 @@ function isBindingName(identifier) {
 
 function isScopeBoundary(node) {
   return ts.isFunctionLike(node) || ts.isSourceFile(node);
-}
-
-function exits(statement) {
-  if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return true;
-  return ts.isBlock(statement) && statement.statements.length > 0 && exits(statement.statements.at(-1));
 }
 
 function finding(source, node, kind, status = null) {

@@ -1,7 +1,8 @@
 import path from "node:path";
 import ts from "typescript";
+import { droppedStandings } from "./dropped-standing.mjs";
 import { createProjectProgram } from "./typescript-project.mjs";
-import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, lineOf, memberName, outermostTransparentWrapper, unionMembers, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
+import { EQUALITY_OPERATORS, INEQUALITY_OPERATORS, lineOf, memberName, outermostTransparentWrapper, unionMembers, valueKey, walk, withoutTransparentWrappers } from "./typescript-ast.mjs";
 
 const PROJECT = "apps/client";
 const SOURCE_DIRECTORY = `${PROJECT}/app/`;
@@ -17,6 +18,8 @@ const CHAINS = [
   { joiners: [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken], comparisons: EQUALITY_OPERATORS },
   { joiners: [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken], comparisons: INEQUALITY_OPERATORS },
 ];
+
+const isStandingSet = (members) => members.length > 1 && members.some((member) => ACCOUNT_STANDINGS.has(member));
 
 function unionReader(checker) {
   const unionParts = (type) => unionMembers(checker.getBaseConstraintOfType(type) ?? type);
@@ -44,8 +47,7 @@ function unionReader(checker) {
   }
 
   function isStanding(expression) {
-    const members = new Set(valueTypes(expression).flatMap(literalMembers));
-    return members.size > 1 && [...members].some((member) => ACCOUNT_STANDINGS.has(member));
+    return isStandingSet([...new Set(valueTypes(expression).flatMap(literalMembers))]);
   }
 
   function comparedMember({ comparison, comparisons }) {
@@ -60,15 +62,13 @@ function unionReader(checker) {
   return {
     isStanding,
     comparedMember,
+    literalMembers,
+    shapesOf: (expression) => [...new Set(valueTypes(expression).flatMap(unionParts))],
+    isStandingSet,
+    checker,
     remainingMembers: (expression) => literalMembers(checker.getTypeAtLocation(expression)),
     isText: (expression) => unionParts(checker.getNonNullableType(checker.getTypeAtLocation(expression))).every((type) => (type.flags & ts.TypeFlags.StringLike) !== 0),
   };
-}
-
-function valueKey(expression) {
-  const target = withoutTransparentWrappers(expression);
-  const name = memberName(target);
-  return name === null ? target.getText() : `${valueKey(target.expression)}.${name}`;
 }
 
 const isJoinedBy = (node, joiner) => ts.isBinaryExpression(node) && node.operatorToken.kind === joiner;
@@ -125,7 +125,7 @@ export function nonExhaustiveUnionBranches({ root, virtualFiles = new Map() }) {
     if (!file.startsWith(SOURCE_DIRECTORY) || source.isDeclarationFile) continue;
     files.push(file);
     walk(source, (node) => {
-      for (const found of [...chainFindings(node, reader), ...listFindings(node, reader), ...switchFindings(node, reader)]) findings.push({ file, line: lineOf(source, node), ...found });
+      for (const found of [...chainFindings(node, reader), ...listFindings(node, reader), ...switchFindings(node, reader), ...droppedStandings(node, reader)]) findings.push({ file, line: lineOf(source, node), ...found });
     });
   }
   return { files, findings };
@@ -134,6 +134,7 @@ export function nonExhaustiveUnionBranches({ root, virtualFiles = new Map() }) {
 const EXPLANATIONS = {
   "comparison-chain": ({ value, members }) => `${value} の ${members.join("・")} だけを比較の並びでまとめ、残りを既定の扱いへ落としている`,
   "partial-list": ({ value }) => `${value} を一覧（Set・配列など）にあるかどうかで分けていて、すべての値の扱いを決めたかを型で確かめられない`,
+  "dropped-standing": ({ value, members, into }) => `${value} を読まずに、${members.join("・")} のどれでも同じ状態 ${into} へ変えている`,
   "open-switch": ({ value, members }) => `${value} の switch に ${members.join("・")} の case がない`,
 };
 

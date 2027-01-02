@@ -64,7 +64,7 @@ export function openedRunState(detail: AiRunDetailState, opened: {
       return { kind: "loading", runId, justAccepted: false };
     case "ready":
       return detail.run.featureId === opened.featureId
-        ? { kind: "ready", run: detail.run, observing: detail.observing }
+        ? { kind: "ready", run: detail.run, observing: detail.activity === "observing" }
         : { kind: "unreadable", runId, reason: "other_feature" };
   }
 }

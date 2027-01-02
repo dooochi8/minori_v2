@@ -295,7 +295,7 @@ export function useInvitationAcceptance(
     void promise.then((result) => {
       if (attemptRef.current !== attempt) return;
       if (result.kind === "ok") {
-        setState({ kind: "accepted", organizationId: result.organizationId, replayed: result.replayed === true });
+        setState({ kind: "accepted", organizationId: result.organizationId, replayed: result.replayed });
         membershipConfirmed.current?.();
       } else if (result.kind === "unauthorized") {
         setState({ kind: "unauthorized" });

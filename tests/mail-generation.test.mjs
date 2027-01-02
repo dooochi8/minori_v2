@@ -237,7 +237,7 @@ test("入力を保つ拒否だけを、生成中・受付・受付不明・ほ�
   for (const kept of [{ kind: "quota_rejected", reason: "quota_exceeded", retry: "explicit" }, { kind: "suspended_rejected", cause: "feature_suspended", retry: "storage_blocked" }, { kind: "request_rejected", reason: "invalid", retry: "explicit" }]) {
     assert.equal(textSubmissionKeptInput(kept), true, kept.kind);
   }
-  for (const other of [undefined, { kind: "submitting" }, { kind: "acceptance_unknown", situation: "unasked" }, { kind: "rejected", reason: "busy" }, { kind: "superseded" }]) {
+  for (const other of [undefined, { kind: "submitting", delivery: "first" }, { kind: "acceptance_unknown", situation: "unasked" }, { kind: "rejected", reason: "busy" }, { kind: "superseded" }]) {
     assert.equal(textSubmissionKeptInput(other), false, other?.kind ?? "undefined");
   }
 });

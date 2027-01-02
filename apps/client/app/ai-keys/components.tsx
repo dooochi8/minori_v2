@@ -333,7 +333,7 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
   readonly accountEmail: string;
   readonly onSessionRecheck: () => void;
 }) {
-  const [{ attempt, loading, loadFailed, settings }, dispatch] = useReducer(reduceAiKeyCard, INITIAL_AI_KEY_CARD);
+  const [{ attempt, load, settings }, dispatch] = useReducer(reduceAiKeyCard, INITIAL_AI_KEY_CARD);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { hash } = useLocation();
   const place = isInsideNativeApp() ? "app" : "web";
@@ -360,9 +360,9 @@ export function AiKeySettingsCard({ organizationId, gardenName, accountEmail, on
       <div>
         <h2 id="ai-keys-title" ref={titleRef} tabIndex={-1}>AIのAPIキー</h2>
         <p>{gardenName}が契約したClaudeとGemini{purpose}AIの料金は、園とAI事業者の契約で園に請求されます。片方だけでも、そのキーで動くAppは使えます。</p>
-        {loading && settings === null ? <p className="settings-note" role="status">キーの状態を確認しています…</p> : null}
-        {loading && settings !== null ? <p className="settings-note" role="status">最新の状態を取得しています…</p> : null}
-        {loadFailed && !loading ? (
+        {load === "loading" && settings === null ? <p className="settings-note" role="status">キーの状態を確認しています…</p> : null}
+        {load === "loading" && settings !== null ? <p className="settings-note" role="status">最新の状態を取得しています…</p> : null}
+        {load === "failed" ? (
           <>
             <p className="form-message form-message--error" role="alert">{settings === null ? "キーの状態を表示できません。" : "最新の状態を取得できません。下の表示は、前に取得した内容です。"}</p>
             <button className="secondary-button settings-card__link" type="button" onClick={reload}>もう一度取得する</button>

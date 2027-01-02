@@ -13,15 +13,15 @@ export interface R2UploadConfiguration {
   readonly secretAccessKey: string;
 }
 
+export function isR2UploadConfiguration(configuration: R2UploadConfiguration): boolean {
+  return /^[a-f0-9]{32}$/u.test(configuration.accountId) &&
+    /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/u.test(configuration.bucketName) &&
+    /^[a-f0-9]{32}$/u.test(configuration.accessKeyId) &&
+    /^[a-f0-9]{64}$/u.test(configuration.secretAccessKey);
+}
+
 export function r2UploadOrigin(configuration: R2UploadConfiguration): string {
-  if (
-    !/^[a-f0-9]{32}$/u.test(configuration.accountId) ||
-    !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/u.test(configuration.bucketName) ||
-    !/^[a-f0-9]{32}$/u.test(configuration.accessKeyId) ||
-    !/^[a-f0-9]{64}$/u.test(configuration.secretAccessKey)
-  ) {
-    throw new FileStorageError("presigned_upload_unavailable");
-  }
+  if (!isR2UploadConfiguration(configuration)) throw new FileStorageError("presigned_upload_unavailable");
   return `https://${configuration.accountId}.r2.cloudflarestorage.com`;
 }
 
