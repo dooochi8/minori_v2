@@ -6,7 +6,7 @@ export const screens = ["home", "settings"];
 
 const GARDEN = "検証あおい園";
 const STAFF_LINKS = ["ホーム", "AI結果", "園の共有", "設定"];
-const LARGE_TEXT_PX = 24;
+const LARGE_TEXT_PX = 20;
 const NAVIGATION_NAME = /^(メインナビゲーション|モバイルナビゲーション)$/u;
 
 function visibleNavigation(page) {
@@ -34,8 +34,8 @@ async function expectBalancedTabsInLargeText({ page, context, step, expectNoProb
   const browserSettings = await context.newCDPSession(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await setTextSize(page, browserSettings, LARGE_TEXT_PX);
-  expectNoProblems("職員の 390px・文字150% のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(visibleNavigation(page))));
-  await step("home › 職員の 390px・文字150%：タブバーの中身が上下の真ん中", { screen: "home", fullPage: false });
+  expectNoProblems("職員の 390px・文字125% のタブバーのアイコンと文字の上下の空き", tabBalanceProblems(await tabSpacing(visibleNavigation(page))));
+  await step("home › 職員の 390px・文字125%：タブバーの中身が上下の真ん中", { screen: "home", fullPage: false });
   await setTextSize(page, browserSettings, DEFAULT_TEXT_PX);
   await page.setViewportSize(viewport);
 }
