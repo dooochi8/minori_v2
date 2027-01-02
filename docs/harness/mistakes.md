@@ -723,6 +723,7 @@
 | 2027-01-01 | HIRANO-846 | mutates-before-load | drive の auth-session-lifecycle が、設定画面や2つ目のタブの読み込みの応答を待たずに Session を期限切れにしていた（HIRANO-834 のレビュー）。期限切れの後に API へ届いた要求が Session の行を消し、画面の get-session が 401 でなく 200 になる。読み込み8種類のどれを止めても同じ落ち方になった。残っている応答が全部返ってから変える `watchApi` を作り、`expireSessions`・`expireTermsConsent` の直接の呼び出しを検査で止める | ルール化 HIRANO-846 |
 | 2027-01-01 | #594 | vacuous-test | 要求を止める部品の試験が、止める処理を登録したかだけを見て、実際に断るかを見ていなかった。要求を通す形に壊しても全部通った（thermos の品質担当と Opus のレビュー）。偽の画面から登録した処理を動かして、断ったか・中継したかを見る形にした。修正前に失敗・修正後に通過を確認（変える間も要求を通す形に壊すと失敗し、戻すと通る） | ルール化待ち HIRANO-767 |
 | 2027-01-02 | HIRANO-947 | resend-after-unknown | 受付不明の確かめ直しが外部AIの許可なしの403で断られたとき、受付済みの再送にも返る403を未受付の証拠と読み、新しい生成を開いた。断る理由ごとの再送の返り方を契約の表 `FORM_RUN_REPLAY` に1つ持ち、再送にも返る理由は画面の回復の表に行がないと型で落ち、表と実際の API の答えを試験で照合する | ルール化 HIRANO-947 |
+| 2027-01-02 | HIRANO-968 | real-time-window | drive の runs-list-motion が、増えた行が出るのを待ってから 200ms の動きを `getAnimations()` で読み、CI で1回、動きが先に終わって空になった。同じ読み方を5本のシナリオで見つけ、読む前に待ちを入れると3本が落ちた（runs-list-motion と management-hidamari は 300ms、再生を20分の1にしていた motion-entrance は5秒）。usage-recorded と、ピン留めの後に動かないことの確認は、終わった動きを見逃して通る形だった。再生を止めた中でだけ読める `held.animationsOf` と `held.pauseMidway` に寄せ、シナリオからの `getAnimations` の直接の読み取りを検査 `unheld-animation-read` で止める（毎フレーム・変化のたびに読む4行だけを除く） | ルール化 HIRANO-968 |
 
 ## 集計できていない範囲
 

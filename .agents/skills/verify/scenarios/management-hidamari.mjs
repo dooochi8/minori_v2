@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { MOVING_PROPERTY, keyframeProperties, motionSeen, recordMotion, seconds, settleMotion } from "./support/motion.mjs";
+import { MOVING_PROPERTY, keyframeProperties, motionSeen, recordMotion, seconds, settleMotion, whileMotionHeld } from "./support/motion.mjs";
 import { assertStillOnLoad } from "./support/still-on-load.mjs";
 
 export const feature = "garden-admin";
@@ -24,12 +24,17 @@ function surfaceOf(locator) {
 function thumbOf(fieldset) {
   return fieldset.evaluate((element) => {
     const style = getComputedStyle(element, "::before");
-    const sliding = document.getAnimations()
-      .filter((animation) => animation instanceof CSSTransition && animation.effect?.target === element && animation.effect.pseudoElement === "::before")
-      .map((animation) => ({ property: animation.transitionProperty, duration: animation.effect.getComputedTiming().duration }));
-    const transitions = document.getAnimations().filter((animation) => animation instanceof CSSTransition).length;
-    return { translate: style.translate, duration: style.transitionDuration, sliding, transitions };
+    return { translate: style.translate, duration: style.transitionDuration };
   });
+}
+
+async function chooseTheme(page, themes, { name, theme }) {
+  await themes.getByText(name, { exact: true }).click();
+  await page.locator(`html[data-theme=${theme}]`).waitFor({ state: "attached" });
+}
+
+function transitionsIn(animations) {
+  return animations.filter(({ kind }) => kind === "transition");
 }
 
 async function atWidths(page, step, name, screen, ready) {
@@ -136,23 +141,25 @@ export default async function managementHidamari({ page, context, step, login, s
   await page.setViewportSize({ width: 1280, height: 900 });
   const themes = page.getByRole("group", { name: "表示テーマを選択" });
   const before = await thumbOf(themes);
-  await themes.getByText("ダーク", { exact: true }).click();
-  await page.locator("html[data-theme=dark]").waitFor({ state: "attached" });
-  const sliding = await thumbOf(themes);
+  const sliding = await whileMotionHeld(page, async (held) => {
+    await chooseTheme(page, themes, { name: "ダーク", theme: "dark" });
+    return transitionsIn(await held.animationsOf(themes, { subtree: true })).filter(({ pseudo }) => pseudo === "::before");
+  });
   await settleMotion(page);
   const after = await thumbOf(themes);
-  expect(sliding.sliding.some((transition) => transition.property === "translate" && transition.duration === 150) && before.translate !== after.translate, `つまみは 150ms で滑って位置が替わるはず: ${JSON.stringify({ before, sliding, after })}`);
+  expect(sliding.some(({ transition, duration }) => transition === "translate" && duration === 150) && before.translate !== after.translate, `つまみは 150ms で滑って位置が替わるはず: ${JSON.stringify({ before, sliding, after })}`);
   await themes.scrollIntoViewIfNeeded();
   await step("settings › 表示テーマ「ダーク」→ つまみが滑る", { screen: "settings" });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await themes.getByText("システム", { exact: true }).click();
-  await page.locator("html[data-theme=system]").waitFor({ state: "attached" });
-  const reducedSliding = await thumbOf(themes);
-  expect(reducedSliding.transitions === 0, `reduce では表示テーマを替えても遷移を1本も作らないはず（継承する色が祖先から1段ずつ遷移し直すと、待ちが DOM の深さぶん続く）: ${reducedSliding.transitions} 本`);
+  const reducedTransitions = await whileMotionHeld(page, async (held) => {
+    await chooseTheme(page, themes, { name: "システム", theme: "system" });
+    return transitionsIn(await held.animationsOf(page.locator("html"), { subtree: true }));
+  });
+  expect(reducedTransitions.length === 0, `reduce では表示テーマを替えても遷移を1本も作らないはず（継承する色が祖先から1段ずつ遷移し直すと、待ちが DOM の深さぶん続く）: ${reducedTransitions.length} 本`);
   await settleMotion(page);
   const reducedThumb = await thumbOf(themes);
-  expect(reducedThumb.translate === before.translate, `reduce ではつまみの位置だけ替えるはず: ${JSON.stringify({ reducedSliding, reducedThumb })}`);
+  expect(reducedThumb.translate === before.translate, `reduce ではつまみの位置だけ替えるはず: ${JSON.stringify({ before, reducedThumb })}`);
   await step("settings › reduce で表示テーマ「システム」→ つまみは滑らずに移る", { screen: "settings" });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 

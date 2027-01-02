@@ -132,3 +132,60 @@ test("動きを止める補助関数は、途中で失敗しても再生を戻�
   await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, fail), /途中の失敗/u);
   await assert.rejects(whileMotionHeld(pageWithMotion({ stuckAt: 1 }).page, async () => "結果"), /再生の速さを変えられない/u);
 });
+
+function fakeAnimation({ timing, pseudoElement, frames = [], ...names }) {
+  const animation = {
+    ...names,
+    calls: [],
+    currentTime: null,
+    pause: () => animation.calls.push("pause"),
+    finish: () => animation.calls.push("finish"),
+    effect: {
+      pseudoElement,
+      getKeyframes: () => frames,
+      getTiming: () => timing,
+      getComputedTiming: () => ({ ...timing, endTime: timing.delay + timing.duration * (timing.iterations ?? 1) }),
+    },
+  };
+  return animation;
+}
+
+function locatorOf(own, inside = []) {
+  const element = { getAnimations: ({ subtree }) => subtree ? [...own, ...inside] : own };
+  return {
+    evaluate: async (read, input) => read(element, input),
+    evaluateHandle: async (read, input) => {
+      const value = read(element, input);
+      return { evaluate: async (act) => act(value), dispose: async () => undefined };
+    },
+  };
+}
+
+const TIMING = { delay: 0, duration: 200 };
+
+test("止めた動きの一覧は、CSS の動き・遷移・スクリプトの動きを分け、動かすプロパティを返す", async () => {
+  const script = fakeAnimation({ timing: TIMING, frames: [{ offset: 0, easing: "ease", composite: "auto", computedOffset: 0, transform: "none", opacity: "0" }, { offset: 1, opacity: "1" }] });
+  const css = fakeAnimation({ timing: TIMING, animationName: "motion-rise" });
+  const transition = fakeAnimation({ timing: { delay: 0, duration: 150 }, transitionProperty: "translate", pseudoElement: "::before" });
+  const { page } = pageWithMotion();
+  const listed = await whileMotionHeld(page, async (held) => ({
+    own: await held.animationsOf(locatorOf([script], [css, transition])),
+    all: await held.animationsOf(locatorOf([script], [css, transition]), { subtree: true }),
+  }));
+  assert.deepEqual(listed.own, [{ kind: "script", name: null, transition: null, pseudo: null, properties: ["opacity", "transform"], duration: 200 }]);
+  assert.deepEqual(listed.all.map(({ kind, name, transition: property, pseudo, duration }) => [kind, name, property, pseudo, duration]), [
+    ["script", null, null, null, 200],
+    ["css", "motion-rise", null, null, 200],
+    ["transition", null, "translate", "::before", 150],
+  ]);
+});
+
+test("途中で止める補助関数は、終わりのある動きだけを遅れの後の割合で止め、終わりのない動きには触らない", async () => {
+  const delayed = fakeAnimation({ timing: { delay: 50, duration: 200 } });
+  const endless = fakeAnimation({ timing: { delay: 0, duration: 800, iterations: Infinity } });
+  const { page } = pageWithMotion();
+  const finishPaused = await whileMotionHeld(page, async (held) => held.pauseMidway(locatorOf([delayed], [endless]), 0.1));
+  assert.deepEqual([delayed.calls, delayed.currentTime, endless.calls], [["pause"], 70, []]);
+  await finishPaused();
+  assert.deepEqual([delayed.calls, endless.calls], [["pause", "finish"], []]);
+});

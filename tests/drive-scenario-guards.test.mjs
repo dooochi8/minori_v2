@@ -10,6 +10,12 @@ const MOTION_SUPPORT = `${scenariosDirectory}/support/motion.mjs`;
 const TABS_SUPPORT = `${scenariosDirectory}/support/tabs.mjs`;
 const TIME_OWNERS = [`${scenariosDirectory}/support/frame-watch.mjs`];
 const FRAME_WATCH = TIME_OWNERS[0];
+const MOTION_RECORDERS = [
+  { file: `${scenariosDirectory}/support/still-on-load.mjs`, line: "for (const animation of element.getAnimations({ subtree: true })) {" },
+  { file: `${scenariosDirectory}/shell-navigation-pill.mjs`, line: "record.animations = pill.getAnimations().map((animation) => {" },
+  { file: `${scenariosDirectory}/compose-motion.mjs`, line: "const lengths = target.getAnimations({ subtree: true }).map((animation) => animation.effect.getComputedTiming().endTime);" },
+  { file: `${scenariosDirectory}/screen-transition.mjs`, line: "window.__transitionPieces = () => document.getAnimations()" },
+];
 const WALK_SCENARIO = `${scenariosDirectory}/explore/ui-random-walk.mjs`;
 
 const rules = [
@@ -94,6 +100,24 @@ const rules = [
     good: ["await letTimePass(page, 300);", "await letTimePassAfter(page, HOLD_MS, () => touchStart());", "await waitOutServerLimit(page, signInWait * 1_000);"],
   },
   {
+    id: "unheld-animation-read",
+    pattern: /\bgetAnimations\b/u,
+    files: (file) => file.startsWith(`${scenariosDirectory}/`) && file !== MOTION_SUPPORT,
+    allowed: MOTION_RECORDERS,
+    message: "シナリオで getAnimations を直接読まない。画面に出るのを待ってから読むと、遅い機械では動きが先に終わり、一覧が空になって落ちる。動かないことの確認は、終わった動きを見逃して通る。support/motion.mjs の whileMotionHeld で再生を止め、渡される held の中で操作して held.animationsOf（一覧）と held.pauseMidway（途中で止める）で読む（HIRANO-968）",
+    bad: [
+      "  return locator.evaluate((element) => element.getAnimations().length);",
+      "    const sliding = document.getAnimations()",
+      "const { getAnimations } = Element.prototype;",
+      "await pill.evaluate((element) => element[\"getAnimations\"]({ subtree: true }));",
+    ],
+    good: [
+      "const arriving = await held.animationsOf(row);",
+      "const finishPaused = await held.pauseMidway(row, MIDWAY);",
+      "await settleMotion(page);",
+    ],
+  },
+  {
     id: "heading-without-level",
     pattern: /\bgetByRole\(\s*["'`]heading["'`]\s*,\s*\{(?![^}]*\blevel\b)[^}]*\bname:\s*[\w$.?[\]]*\bheading\b/u,
     files: (file) => file.startsWith(`${scenariosDirectory}/`),
@@ -124,7 +148,8 @@ async function filesUnder(directory) {
 }
 
 function violations(rule, file, source) {
-  return source.split("\n").flatMap((line, index) => (rule.pattern.test(line) ? [`${file}:${index + 1}: ${line.trim()}`] : []));
+  const allowed = new Set((rule.allowed ?? []).filter((entry) => entry.file === file).map((entry) => entry.line));
+  return source.split("\n").flatMap((line, index) => (rule.pattern.test(line) && !allowed.has(line.trim()) ? [`${file}:${index + 1}: ${line.trim()}`] : []));
 }
 
 for (const rule of rules) {
@@ -172,6 +197,13 @@ test("mutates-before-load が見逃すと分かっている書き方：別名、
     'await helpers["expireSessions"](user);',
     "await change(expireSessions, user);",
   ]) assert.equal(pattern.test(line), false, line);
+});
+
+test("動きを直接読んでよい行の一覧には、毎フレームか変化のたびに読む実在の行だけを1回ずつ置く", async () => {
+  for (const { file, line } of MOTION_RECORDERS) {
+    const lines = (await readFile(path.join(repositoryRoot, file), "utf8")).split("\n").filter((found) => found.trim() === line);
+    assert.equal(lines.length, 1, `${file} に「${line}」が ${lines.length} 行ある。一覧と合わせる`);
+  }
 });
 
 test("時間を数えてよいファイルの一覧には、実際に数えているものだけを置く", async () => {

@@ -1,7 +1,8 @@
+import { settleMotion, whileMotionHeld } from "./support/motion.mjs";
+
 export const feature = "home-shell";
 export const screens = ["home", "mail", "runs"];
 
-const SLOW_PLAYBACK = 0.05;
 const MIDWAY = 0.1;
 const REPLY = { originalEmail: "園庭開放は中止です。振替日は未定です。", replyPoints: "了解した。振替日が決まってから案内する。" };
 
@@ -12,40 +13,23 @@ function animationOf(locator, pseudo = null) {
   }, pseudo);
 }
 
-function runningAnimations(locator) {
-  return locator.evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation && animation.playState === "running").map((animation) => animation.animationName));
-}
-
-function finiteAnimations(locator) {
-  return locator.evaluateHandle((element) => element.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect.getComputedTiming().endTime)));
+async function entrancesOf(held, locator) {
+  return (await held.animationsOf(locator, { subtree: true })).filter(({ kind }) => kind === "css").map(({ name }) => name);
 }
 
 function tokenSeconds(page, token) {
   return page.evaluate((name) => `${Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue(name), 10) / 1000}s`, token);
 }
 
-async function captureMidway({ cdp, step }, trigger, locator, expectedName, label, screen) {
-  await cdp.send("Animation.setPlaybackRate", { playbackRate: SLOW_PLAYBACK });
-  try {
+async function captureMidway({ page, step }, trigger, locator, expectedName, label, screen) {
+  const { names, finishPaused } = await whileMotionHeld(page, async (held) => {
     await trigger();
     await locator.waitFor({ timeout: 60_000 });
-    const entrance = await finiteAnimations(locator);
-    const names = await entrance.evaluate((animations, ratio) => {
-      for (const animation of animations) {
-        animation.pause();
-        const { delay, duration } = animation.effect.getTiming();
-        animation.currentTime = delay + duration * ratio;
-      }
-      return animations.map((animation) => animation.animationName);
-    }, MIDWAY);
-    await step(label, { screen });
-    await entrance.evaluate((animations) => {
-      for (const animation of animations) animation.finish();
-    });
-    return names.includes(expectedName);
-  } finally {
-    await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
-  }
+    return { names: await entrancesOf(held, locator), finishPaused: await held.pauseMidway(locator, MIDWAY) };
+  });
+  await step(label, { screen });
+  await finishPaused();
+  return names.includes(expectedName);
 }
 
 async function generateReply(page) {
@@ -69,9 +53,7 @@ export default async function motionEntrance({ page, run, step, login, signedInH
   expect(await login(user) === 200, "ログインに失敗した");
   await signedInHome();
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Animation.enable");
-  const tools = { cdp, step };
+  const tools = { page, step };
   const main = page.getByRole("main");
   const navigation = page.getByRole("navigation").filter({ visible: true });
   const history = page.getByRole("list", { name: "AI実行履歴" });
@@ -105,10 +87,13 @@ export default async function motionEntrance({ page, run, step, login, signedInH
   const list = await animationOf(history);
   expect(list.name === "motion-rise" && list.duration === base, `AI結果の一覧は --motion-base の motion-rise で入るはず: ${JSON.stringify(list)}`);
   expect((await animationOf(items.first())).name === "none", "AI結果の行には一覧と別の動きを付けないはず");
-  await items.nth(1).getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
-  await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
-  await items.first().getByText("ピン留め", { exact: true }).waitFor();
-  const afterPin = await runningAnimations(history);
+  await settleMotion(page);
+  const afterPin = await whileMotionHeld(page, async (held) => {
+    await items.nth(1).getByRole("button", { name: "メール返信をピン留め", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "をピン留めしました。" }).waitFor();
+    await items.first().getByText("ピン留め", { exact: true }).waitFor();
+    return entrancesOf(held, history);
+  });
   expect(afterPin.length === 0, `ピン留めで並びが変わっても、一覧と行は入りの動きをやり直さないはず: ${afterPin.join(",")}`);
   await step("runs › 2行目をピン留め → 先頭へ移り、入りの動きはやり直さない", { screen: "runs" });
 
@@ -130,5 +115,4 @@ export default async function motionEntrance({ page, run, step, login, signedInH
   const reducedBackdrop = await animationOf(leaveDialog, "::backdrop");
   expect(reducedDialog.name === "motion-fade" && reducedBackdrop.name === "motion-fade", `reduced-motion では確認ダイアログと背景は透明度だけで入るはず: ${JSON.stringify({ reducedDialog, reducedBackdrop })}`);
   await step("reduced-motion の mail › 確認ダイアログは位置を動かさない", { screen: "mail" });
-  await cdp.detach();
 }
