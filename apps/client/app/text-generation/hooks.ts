@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { selectGarden, type GardenTextStop, type GardenState } from "../garden-model.js";
 import { AI_FEATURE_SUSPENDED_MESSAGE, EXTERNAL_AI_CONSENT_REQUIRED_MESSAGE, ORGANIZATION_AI_KEY_UNAVAILABLE_MESSAGE, ORGANIZATION_SEARCH_COST_STOPPED_MESSAGE, type TextFeatureId } from "@minori/contracts";
-import { isRequestRejectionReason, textRefusedRun, type RequestRejectionReason, type TextAcceptanceUnknown, type TextRefusedRunHandling } from "../acceptance-recovery/table.js";
+import { isReplayRefusal, isRequestRejectionReason, textRefusedRun, type RequestRejectionReason, type TextAcceptanceUnknown, type TextRefusedRunHandling } from "../acceptance-recovery/table.js";
 import { textStateRecovery } from "../acceptance-recovery/text-state.js";
 import type { AcceptanceSteps } from "../acceptance-recovery/use-release.js";
 import type { AiRunRecord } from "../ai-results/model.js";
@@ -10,7 +10,7 @@ import { useKeyedLayoutSubscription } from "../platform/use-keyed-subscription.j
 import { useLatest } from "../platform/use-latest.js";
 import { webStorage } from "../platform/web-storage.js";
 import { usePageParams } from "../platform/use-page-params.js";
-import { createTextClient, TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection, type TextClient, textFeatureAvailability, type TextFeaturePublication, type TextScope } from "./client.js";
+import { createTextClient, isTextAcceptanceRejection, TextAcceptanceRejectedError, TextClientError, type TextAcceptanceRejection, type TextClient, textFeatureAvailability, type TextFeaturePublication, type TextScope } from "./client.js";
 import { useGenerationDone } from "../generation-done-hooks.js";
 import { textGenerationSignal, textRunGenerating, textRunSubmittedHere } from "./submission.js";
 
@@ -67,12 +67,18 @@ export type TextSubmissionDelivery = "first" | "confirmation";
 export type TextSubmissionTarget = "new_run" | "regeneration";
 export type TextSubmissionFailure =
   | TextAcceptanceUnknown
-  | { readonly kind: "request_rejected"; readonly reason: RequestRejectionReason }
+  | Omit<TextQuotaRejection, "retry">
+  | Omit<TextSuspensionRejection, "retry">
+  | Omit<TextRequestRejection, "retry">
   | { readonly kind: "error"; readonly reason: TextClientError["code"] };
-export function classifyTextSubmissionFailure(failure: { readonly reason: TextClientError["code"]; readonly mutationMayHaveCommitted: boolean; readonly delivery: TextSubmissionDelivery; readonly target: TextSubmissionTarget }): TextSubmissionFailure {
+export function classifyTextSubmissionFailure(failure: { readonly reason: TextClientError["code"] | TextAcceptanceRejection; readonly mutationMayHaveCommitted: boolean; readonly delivery: TextSubmissionDelivery; readonly target: TextSubmissionTarget }): TextSubmissionFailure {
   const { reason } = failure;
   const keepsUnknown = failure.delivery === "confirmation";
   if (reason === "unknown" || failure.mutationMayHaveCommitted) return { kind: "acceptance_unknown", situation: keepsUnknown ? "no_answer" : "unasked" };
+  if (isTextAcceptanceRejection(reason)) {
+    if (keepsUnknown && isReplayRefusal(reason)) return { kind: "acceptance_unknown", situation: reason };
+    return reason === "quota_exceeded" ? { kind: "quota_rejected", reason } : { kind: "suspended_rejected", cause: reason };
+  }
   const sourceRunMissing = failure.target === "regeneration" && reason === "not_found";
   if (sourceRunMissing || !isRequestRejectionReason(reason)) return { kind: "error", reason };
   if (keepsUnknown) return { kind: "acceptance_unknown", situation: reason };
@@ -290,14 +296,10 @@ export function useTextGeneration<F extends TextFeatureId>(options: TextGenerati
         id = await client.submit(JSON.parse(inputJson) as Record<string, unknown>, key, parentRunId ?? undefined, controller.signal);
       } catch (error) {
         if (!isCurrent() || controller.signal.aborted) return { kind: "superseded" };
-        if (error instanceof TextAcceptanceRejectedError) {
-          const { reason } = error;
-          if (GARDEN_STOP_CAUSES.includes(reason)) gardenStopped.current();
-          return settleRejectedSubmission((retry) => reason === "quota_exceeded" ? { kind: "quota_rejected", reason, retry } : { kind: "suspended_rejected", cause: reason, retry });
-        }
-        const reason = error instanceof TextClientError ? error.code : "unavailable";
+        const reason = error instanceof TextAcceptanceRejectedError ? error.reason : error instanceof TextClientError ? error.code : "unavailable";
         const failure = classifyTextSubmissionFailure({ reason, mutationMayHaveCommitted: error instanceof TextClientError && error.mutationMayHaveCommitted, delivery, target: parentRunId === null ? "new_run" : "regeneration" });
-        if (failure.kind === "request_rejected") return settleRejectedSubmission((retry) => ({ ...failure, retry }));
+        if (failure.kind === "suspended_rejected" && GARDEN_STOP_CAUSES.includes(failure.cause)) gardenStopped.current();
+        if (failure.kind !== "acceptance_unknown" && failure.kind !== "error") return settleRejectedSubmission((retry) => ({ ...failure, retry }));
         session.request = null;
         apply(selection, failure);
         if (reason === "unauthorized") unauthorized.current?.();

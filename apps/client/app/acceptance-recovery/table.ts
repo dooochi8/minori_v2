@@ -1,6 +1,7 @@
 import type { AiRunFeatureId, TextFeatureId } from "@minori/contracts";
 
 import { TERMS_CONSENT_REQUIRED_CAUSE } from "../consent/required-copy.js";
+import type { ReplayRefusal } from "../organization-http.js";
 
 export type TextRecoveryOperation = "confirm" | "release" | "generate";
 export type ImageRecoveryOperation = "recheck_run" | "open_history" | "generate";
@@ -23,7 +24,7 @@ export interface ImageRecovery {
 }
 
 export type RequestRejectionReason = "conflict" | "not_found" | "invalid" | "unavailable" | "consent_required";
-export type UnknownAcceptanceSituation = "unasked" | RequestRejectionReason | "no_answer" | "body_lost";
+export type UnknownAcceptanceSituation = "unasked" | RequestRejectionReason | ReplayRefusal | "no_answer" | "body_lost";
 type SilentSituation = "confirming" | "released";
 export type TextRecoverySituation = UnknownAcceptanceSituation | SilentSituation;
 type TextRecoveryRows = Readonly<Record<SilentSituation, TextRecovery> & Record<UnknownAcceptanceSituation, ShownTextRecovery>>;
@@ -46,6 +47,14 @@ export function isRequestRejectionReason(reason: string): reason is RequestRejec
   return Object.hasOwn(REQUEST_REJECTION_CAUSES, reason);
 }
 
+const REPLAY_REFUSAL_CAUSES = {
+  external_ai_consent_required: "外部のAI事業者へ送る許可がないため、",
+} as const satisfies Record<ReplayRefusal, string>;
+
+export function isReplayRefusal(reason: string): reason is ReplayRefusal {
+  return Object.hasOwn(REPLAY_REFUSAL_CAUSES, reason);
+}
+
 const NOT_CONFIRMED = "受付状況を確認できませんでした。";
 const ACCEPTANCE_UNKNOWN = "受付の結果を確認できません。重複を避けるため、もう一度生成する操作を止めています。";
 const RELEASE_TO_GENERATE_AGAIN = "「受付不明を解除」を押すと、もう一度生成できます。";
@@ -61,6 +70,7 @@ const TEXT_ROWS = {
   invalid: unconfirmed(`${REQUEST_REJECTION_CAUSES.invalid}${NOT_CONFIRMED}「受付不明を解除」を押し、入力を見直してから、もう一度生成してください。`),
   unavailable: unconfirmed(`${REQUEST_REJECTION_CAUSES.unavailable}${NOT_CONFIRMED}接続を確認して、もう一度「受付状況を確認」を押してください。`),
   consent_required: unconfirmed(`${REQUEST_REJECTION_CAUSES.consent_required}${NOT_CONFIRMED}この画面を閉じずに、ブラウザの別の画面で minori を開いて同意してから、もう一度「受付状況を確認」を押してください。`),
+  external_ai_consent_required: unconfirmed(`${REPLAY_REFUSAL_CAUSES.external_ai_consent_required}${NOT_CONFIRMED}この画面を閉じずに、別の画面か別の端末のブラウザで minori の作成画面を開いて許可し、この画面に戻って、もう一度「受付状況を確認」を押してください。`),
   no_answer: unconfirmed("受付状況をまだ確認できません。時間をおいて、もう一度「受付状況を確認」を押してください。待てないときは「受付不明を解除」を押すと、もう一度生成できます。"),
   body_lost: {
     message: ACCEPTANCE_UNKNOWN,
