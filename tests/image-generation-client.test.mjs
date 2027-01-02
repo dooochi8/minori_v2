@@ -43,23 +43,34 @@ test("拒否・空・失敗と成否不明をoutcomeで区別し、結果を捏�
 
 test("availabilityは機能一覧の明示的な公開だけを許可し、確認中・再確認中・取得失敗を閉じる", () => {
   const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
-  assert.equal(imageAvailability(ready("nurie"), false, "nurie", null), "available");
-  assert.equal(imageAvailability(ready("illust"), false, "nurie", null), "unavailable");
-  assert.equal(imageAvailability(ready(), false, "illust", null), "unavailable");
-  assert.equal(imageAvailability({ kind: "loading" }, false, "nurie", null), "loading");
-  assert.equal(imageAvailability({ kind: "failed" }, true, "nurie", null), "retrying");
-  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie", null), "error");
+  assert.equal(imageAvailability({ features: ready("nurie"), retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" }), "available");
+  assert.equal(imageAvailability({ features: ready("illust"), retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" }), "unavailable");
+  assert.equal(imageAvailability({ features: ready(), retrying: false, featureId: "illust", gardenStop: null, externalAiConsent: "granted" }), "unavailable");
+  assert.equal(imageAvailability({ features: { kind: "loading" }, retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" }), "loading");
+  assert.equal(imageAvailability({ features: { kind: "failed" }, retrying: true, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" }), "retrying");
+  assert.equal(imageAvailability({ features: { kind: "failed" }, retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent: "granted" }), "error");
 });
 
 test("園で使えない理由は、運営の一時停止、未公開、キーの順に伝える", () => {
   const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
-  assert.equal(imageAvailability({ kind: "loading" }, false, "nurie", "suspended"), "suspended");
-  assert.equal(imageAvailability(ready("nurie"), false, "nurie", "ai_key_unavailable"), "ai_key_unavailable");
-  assert.equal(imageAvailability(ready(), false, "nurie", "ai_key_unavailable"), "unavailable");
-  assert.equal(imageAvailability({ kind: "failed" }, false, "nurie", "ai_key_unavailable"), "error");
+  assert.equal(imageAvailability({ features: { kind: "loading" }, retrying: false, featureId: "nurie", gardenStop: "suspended", externalAiConsent: "granted" }), "suspended");
+  assert.equal(imageAvailability({ features: ready("nurie"), retrying: false, featureId: "nurie", gardenStop: "ai_key_unavailable", externalAiConsent: "granted" }), "ai_key_unavailable");
+  assert.equal(imageAvailability({ features: ready(), retrying: false, featureId: "nurie", gardenStop: "ai_key_unavailable", externalAiConsent: "granted" }), "unavailable");
+  assert.equal(imageAvailability({ features: { kind: "failed" }, retrying: false, featureId: "nurie", gardenStop: "ai_key_unavailable", externalAiConsent: "granted" }), "error");
   const guide = imageGenerationGuide("nurie", imageGenerationSituation({ state: { kind: "idle" }, sourceRunId: null, availability: "ai_key_unavailable" }));
   assert.equal(guide.button, "ぬりえを生成（AIの設定が必要）");
   assert.equal(imageAvailabilityNotice("nurie", "ai_key_unavailable"), null, "園の選択欄の下の案内だけで伝え、同じ内容を2つ並べない");
+});
+
+test("外部AIの許可は、園の機能が使えるときにだけ理由にし、許可があると分かるまで生成できるとしない", () => {
+  const ready = (...ids) => ({ kind: "ready", available: new Set(ids) });
+  const standings = { granted: "available", needed: "external_ai_needed", reload_needed: "external_ai_reload", loading: "loading", unavailable: "external_ai_unconfirmed" };
+  for (const [externalAiConsent, availability] of Object.entries(standings)) {
+    assert.equal(imageAvailability({ features: ready("nurie"), retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent }), availability);
+    assert.equal(imageAvailability({ features: ready("nurie"), retrying: false, featureId: "nurie", gardenStop: "cost_stopped", externalAiConsent }), "cost_stopped");
+    assert.equal(imageAvailability({ features: ready(), retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent }), "unavailable");
+    assert.equal(imageAvailability({ features: { kind: "failed" }, retrying: false, featureId: "nurie", gardenStop: null, externalAiConsent }), "error");
+  }
 });
 
 const observed = (overrides) => ({ kind: "ready", run: parse({ ...wire, ...overrides }), observing: false });

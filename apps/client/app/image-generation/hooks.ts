@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useAiRunDetail } from "../ai-results/hooks";
+import { useExternalAiConsentStanding } from "../consent/external-ai-standing.js";
 import { useKeyedAbortScope } from "../platform/use-abort-scope.js";
 import { useFeatureAvailability } from "../feature-availability-hooks.js";
 import type { GardenImageStop } from "../garden-model.js";
@@ -55,7 +56,8 @@ export function useImageGeneration(options: {
     onUnauthorized: () => onUnauthorized.current?.(),
     onConsentRequired: null,
   });
-  const availability = imageAvailability(features.state, features.retrying, options.featureId, options.gardenStop);
+  const externalAiConsent = useExternalAiConsentStanding();
+  const availability = imageAvailability({ features: features.state, retrying: features.retrying, featureId: options.featureId, gardenStop: options.gardenStop, externalAiConsent });
   const [submission, setSubmission] = useState<{ scope: string; state: ImageGenerationState }>({ scope, state: { kind: "idle" } });
   const [trackedScope, setTrackedScope] = useState(scope);
   if (trackedScope !== scope) {

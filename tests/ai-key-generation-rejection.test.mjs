@@ -12,6 +12,7 @@ const { act, renderSignedInRoute, waitUntil } = await import("./helpers/garden-r
 const { useState } = await import("../apps/client/node_modules/react/index.js");
 const { useTextGeneration } = await import("../apps/client/dist/types/app/text-generation/hooks.js");
 const { useImageGeneration } = await import("../apps/client/dist/types/app/image-generation/hooks.js");
+const { withExternalAiConsent } = await import("./helpers/external-ai-consent.mjs");
 const { imageRefusalMessage } = await import("../apps/client/dist/types/app/image-generation/copy.js");
 
 const SCOPE = { organizationId: "garden-1", userId: "user-1" };
@@ -34,7 +35,7 @@ async function openGeneration(featureId, answerRun, { initialStop = null, listed
   const { useGeneration } = GENERATIONS[featureId] ?? { useGeneration: useTextGeneration };
   const seen = { rechecks: 0 };
   const observe = (next) => Object.assign(seen, next);
-  function Screen() {
+  function Generation() {
     const [gardenStop, setGardenStop] = useState(initialStop);
     const generation = useGeneration({ ...SCOPE, featureId, gardenStop, onGardenStopped: () => { observe({ rechecks: seen.rechecks + 1 }); } });
     observe({ generation, setGardenStop });
@@ -44,7 +45,7 @@ async function openGeneration(featureId, answerRun, { initialStop = null, listed
     if (url.includes("/api/v1/features")) return listed(featureId);
     return url.includes("/ai-runs") && init?.method === "POST" ? answerRun() : undefined;
   };
-  const view = await renderSignedInRoute(Screen, `/ai/${featureId}`, ORGANIZATIONS, () => seen.generation?.availability === (initialStop ?? "available") || listed !== published, { respond });
+  const view = await renderSignedInRoute(withExternalAiConsent(Generation), `/ai/${featureId}`, ORGANIZATIONS, () => seen.generation?.availability === (initialStop ?? "available") || listed !== published, { respond });
   assert.ok(view.ready, featureId);
   return { ...view, seen, stop: (value) => act(async () => { seen.setGardenStop(value); }) };
 }
