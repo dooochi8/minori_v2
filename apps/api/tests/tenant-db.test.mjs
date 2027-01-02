@@ -646,6 +646,31 @@ test("session timing changes after the initial read roll the entire mutation bac
   });
 });
 
+test("a Session that is rewritten while the mutation runs rolls the entire mutation back", async (t) => {
+  const mutations = {
+    "role change": ["BEFORE UPDATE OF role ON member", (database) => changeMembershipRole(database, roleRequest())],
+    exit: ["BEFORE DELETE ON member", (database) => exitMembership(database, exitRequest())],
+  };
+  for (const [name, [event, mutate]] of Object.entries(mutations)) {
+    for (const rewritten of ["expires_at", "created_at"]) {
+      await t.test(`${name}: ${rewritten}`, async (t) => {
+        const database = await createFixture(t);
+        await database.prepare(`CREATE TRIGGER rewrite_session ${event} WHEN OLD.id = 'membership-member-b'
+          BEGIN UPDATE session SET ${rewritten} = ${rewritten} + 1 WHERE id = 'session-owner-a'; END`).run();
+
+        assert.deepEqual(await mutate(database), { ok: false, reason: "stale_state" });
+        assert.deepEqual(
+          await database.prepare(
+            "SELECT member.role, state.status, state.version FROM member JOIN membership_states AS state ON state.member_id = member.id WHERE member.id = 'membership-member-b'",
+          ).first(),
+          { role: "member", status: "active", version: 1 },
+        );
+        assert.deepEqual(await mutationCounts(database), { events: 0, audits: 0, guards: 0 });
+      });
+    }
+  }
+});
+
 test("role changes roll back completely when event or audit insertion fails", async (t) => {
   for (const target of ["membership_events", "audit_logs"]) {
     await t.test(target, async (t) => {

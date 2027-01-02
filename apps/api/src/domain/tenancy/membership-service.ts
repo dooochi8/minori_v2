@@ -1,4 +1,6 @@
+import { prepareSql, sql, sqlText } from "../retention/sql.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import { authorizationIsUnchanged, sessionIsUnchanged, type AuthorizationSnapshot, type SessionSnapshot } from "./authorization-snapshot.js";
 import {
   authorizeMembershipExit,
   authorizeRoleChange,
@@ -16,7 +18,8 @@ const listIdentifierMaxLength = 128;
 const listIdentifierFetchLength = listIdentifierMaxLength + 1;
 const displayNameFetchLength = displayNameMaxLength + 1;
 const statusFetchLength = 17;
-const OWNER_ACCOUNT_ACTIVE = "NOT EXISTS (SELECT 1 FROM user_account_states AS owner_account WHERE owner_account.user_id = owner.user_id AND owner_account.status <> 'active')";
+const OWNER_ACCOUNT_ACTIVE = sql`NOT EXISTS (SELECT 1 FROM user_account_states AS owner_account WHERE owner_account.user_id = owner.user_id AND owner_account.status <> 'active')`;
+const TARGET_IS_NOT_DUPLICATED = sql`(SELECT COUNT(*) FROM member AS target_duplicate WHERE target_duplicate.organization_id = target.organization_id AND target_duplicate.user_id = target.user_id) = 1`;
 
 type DenialReason = Exclude<AuthorizationDecision, { allowed: true }>["reason"];
 type MutationReason =
@@ -312,7 +315,7 @@ async function readMembershipSnapshot(
                  AND owner_state.organization_id = owner.organization_id
                  AND owner_state.user_id = owner.user_id
                  AND owner_state.status = 'active'
-                 AND ${OWNER_ACCOUNT_ACTIVE}) AS owner_count,
+                 AND ${sqlText(OWNER_ACCOUNT_ACTIVE)}) AS owner_count,
               (SELECT COUNT(*) FROM member AS duplicate
                WHERE duplicate.organization_id = target.organization_id
                  AND duplicate.user_id = target.user_id) AS target_identity_count
@@ -411,101 +414,25 @@ async function readMembershipSnapshot(
   };
 }
 
-function commonMutationPredicate(): string {
-  return `
-    AND EXISTS (
-      SELECT 1 FROM session
-      JOIN user ON user.id = session.user_id
-      JOIN user_account_states AS user_state ON user_state.user_id = user.id
-      WHERE session.id = ? AND session.user_id = ?
-        AND session.expires_at = ? AND session.created_at = ?
-        AND session.expires_at > ?
-        AND session.created_at > ? AND session.updated_at > ?
-        AND user.email_verified = 1
-        AND user_state.status = 'active' AND user_state.version = ?
-    )
-    AND EXISTS (
-      SELECT 1 FROM organization_states AS organization_state
-      WHERE organization_state.organization_id = ?
-        AND organization_state.status = 'active'
-        AND organization_state.version = ?
-    )
-    AND EXISTS (
-      SELECT 1 FROM member AS actor
-      JOIN membership_states AS actor_state ON actor_state.member_id = actor.id
-      WHERE actor.id = ? AND actor.organization_id = ? AND actor.user_id = ?
-        AND actor.role = ? AND actor_state.organization_id = actor.organization_id
-        AND actor_state.user_id = actor.user_id AND actor_state.status = 'active'
-        AND actor_state.version = ?
-    )
-    AND (SELECT COUNT(*) FROM member AS actor_duplicate
-         WHERE actor_duplicate.organization_id = ? AND actor_duplicate.user_id = ?) = 1
-    AND (SELECT COUNT(*) FROM member AS target_duplicate
-         WHERE target_duplicate.organization_id = target.organization_id
-           AND target_duplicate.user_id = target.user_id) = 1`;
-}
-
-function commonBindings(
-  request: MutationBase,
-  nowEpochMs: number,
-  auth: ValidAuthSnapshot,
-  snapshot: MutationSnapshot,
-): readonly (string | number)[] {
-  return [
-    request.sessionId,
-    request.actorUserId,
-    auth.session_expires_at,
-    auth.session_created_at,
+function actorSnapshotOf(request: MutationBase, nowEpochMs: number, auth: ValidAuthSnapshot, snapshot: MutationSnapshot): AuthorizationSnapshot {
+  return {
+    sessionId: request.sessionId,
+    userId: request.actorUserId,
+    organizationId: request.organizationId,
     nowEpochMs,
-    nowEpochMs - SESSION_ABSOLUTE_MS,
-    nowEpochMs - SESSION_IDLE_MS,
-    auth.user_state_version,
-    request.organizationId,
-    auth.organization_state_version,
-    snapshot.actorMemberId,
-    request.organizationId,
-    request.actorUserId,
-    snapshot.actorRole,
-    snapshot.actorStateVersion,
-    request.organizationId,
-    request.actorUserId,
-  ];
+    sessionExpiresAt: auth.session_expires_at,
+    sessionCreatedAt: auth.session_created_at,
+    userStateVersion: auth.user_state_version,
+    organizationStateVersion: auth.organization_state_version,
+    memberId: snapshot.actorMemberId,
+    membershipStateVersion: snapshot.actorStateVersion,
+  };
 }
 
-function sessionGuardStatement(
-  database: D1Database,
-  guardId: string,
-  request: MutationBase,
-  nowEpochMs: number,
-  auth: ValidAuthSnapshot,
-): D1PreparedStatement {
-  return database
-    .prepare(
-      `UPDATE tenant_transaction_guards
-       SET assertion = CASE WHEN EXISTS (
-         SELECT 1 FROM session
-         JOIN user ON user.id = session.user_id
-         JOIN user_account_states AS user_state ON user_state.user_id = user.id
-         WHERE session.id = ? AND session.user_id = ?
-           AND session.expires_at = ? AND session.created_at = ?
-           AND session.expires_at > ?
-           AND session.created_at > ? AND session.updated_at > ?
-           AND user.email_verified = 1 AND user_state.status = 'active'
-           AND user_state.version = ?
-       ) THEN 1 ELSE 0 END
-       WHERE id = ?`,
-    )
-    .bind(
-      request.sessionId,
-      request.actorUserId,
-      auth.session_expires_at,
-      auth.session_created_at,
-      nowEpochMs,
-      nowEpochMs - SESSION_ABSOLUTE_MS,
-      nowEpochMs - SESSION_IDLE_MS,
-      auth.user_state_version,
-      guardId,
-    );
+function sessionGuardStatement(database: D1Database, guardId: string, session: SessionSnapshot): D1PreparedStatement {
+  return prepareSql(database, sql`UPDATE tenant_transaction_guards
+    SET assertion = CASE WHEN ${sessionIsUnchanged(session)} THEN 1 ELSE 0 END
+    WHERE id = ${guardId}`);
 }
 
 function denial(decision: AuthorizationDecision): MembershipMutationResult | null {
@@ -572,53 +499,39 @@ export async function changeMembershipRole(
   if (rejected !== null) return rejected;
 
   const guardId = crypto.randomUUID();
+  const actor = actorSnapshotOf(request, nowEpochMs, auth, snapshot);
   try {
     await database.batch([
-      database
-        .prepare(
-          `UPDATE member AS target SET role = ?
-           WHERE target.id = ? AND target.organization_id = ? AND target.user_id = ?
-             AND target.role = ?
-             AND EXISTS (
-               SELECT 1 FROM membership_states AS target_state
-               WHERE target_state.member_id = target.id
-                 AND target_state.organization_id = target.organization_id
-                 AND target_state.user_id = target.user_id
-                 AND target_state.status = 'active' AND target_state.version = ?
-             )
-             ${commonMutationPredicate()}
-             AND (? = 'owner' OR (? = 'admin' AND target.role <> 'owner' AND ? <> 'owner'))
-             AND NOT (target.user_id = ? AND ? <> 'owner' AND ? = 'owner')
-             AND (target.role <> 'owner' OR ? = 'owner' OR (
-               SELECT COUNT(*) FROM member AS owner
-               JOIN membership_states AS owner_state ON owner_state.member_id = owner.id
-               WHERE owner.organization_id = target.organization_id
-                 AND owner.role = 'owner' AND owner_state.status = 'active'
-                 AND owner_state.organization_id = owner.organization_id
-                 AND owner_state.user_id = owner.user_id
-                 AND ${OWNER_ACCOUNT_ACTIVE}
-             ) > 1)`,
-        )
-        .bind(
-          request.nextRole,
-          snapshot.targetMemberId,
-          request.organizationId,
-          snapshot.targetMembership.userId,
-          snapshot.targetRole,
-          snapshot.targetStateVersion,
-          ...commonBindings(request, nowEpochMs, auth, snapshot),
-          snapshot.actorRole,
-          snapshot.actorRole,
-          request.nextRole,
-          request.actorUserId,
-          snapshot.actorRole,
-          request.nextRole,
-          request.nextRole,
-        ),
+      prepareSql(
+        database,
+        sql`UPDATE member AS target SET role = ${request.nextRole}
+         WHERE target.id = ${snapshot.targetMemberId} AND target.organization_id = ${request.organizationId} AND target.user_id = ${snapshot.targetMembership.userId}
+           AND target.role = ${snapshot.targetRole}
+           AND EXISTS (
+             SELECT 1 FROM membership_states AS target_state
+             WHERE target_state.member_id = target.id
+               AND target_state.organization_id = target.organization_id
+               AND target_state.user_id = target.user_id
+               AND target_state.status = 'active' AND target_state.version = ${snapshot.targetStateVersion}
+           )
+           AND ${authorizationIsUnchanged(actor, [snapshot.actorRole])}
+           AND ${TARGET_IS_NOT_DUPLICATED}
+           AND (${snapshot.actorRole} = 'owner' OR (${snapshot.actorRole} = 'admin' AND target.role <> 'owner' AND ${request.nextRole} <> 'owner'))
+           AND NOT (target.user_id = ${request.actorUserId} AND ${snapshot.actorRole} <> 'owner' AND ${request.nextRole} = 'owner')
+           AND (target.role <> 'owner' OR ${request.nextRole} = 'owner' OR (
+             SELECT COUNT(*) FROM member AS owner
+             JOIN membership_states AS owner_state ON owner_state.member_id = owner.id
+             WHERE owner.organization_id = target.organization_id
+               AND owner.role = 'owner' AND owner_state.status = 'active'
+               AND owner_state.organization_id = owner.organization_id
+               AND owner_state.user_id = owner.user_id
+               AND ${OWNER_ACCOUNT_ACTIVE}
+           ) > 1)`,
+      ),
       database
         .prepare("INSERT INTO tenant_transaction_guards (id, assertion) VALUES (?, changes())")
         .bind(guardId),
-      sessionGuardStatement(database, guardId, request, nowEpochMs, auth),
+      sessionGuardStatement(database, guardId, actor),
       database
         .prepare(
           `UPDATE membership_states
@@ -721,48 +634,39 @@ export async function exitMembership(
   if (rejected !== null) return rejected;
 
   const guardId = crypto.randomUUID();
+  const actor = actorSnapshotOf(request, nowEpochMs, auth, snapshot);
   try {
     await database.batch([
-      database
-        .prepare(
-          `DELETE FROM member AS target
-           WHERE target.id = ? AND target.organization_id = ? AND target.user_id = ?
-             AND target.role = ?
-             AND EXISTS (
-               SELECT 1 FROM membership_states AS target_state
-               WHERE target_state.member_id = target.id
-                 AND target_state.organization_id = target.organization_id
-                 AND target_state.user_id = target.user_id
-                 AND target_state.status = 'active' AND target_state.version = ?
-             )
-             ${commonMutationPredicate()}
-             AND (target.user_id = ? OR ? IN ('owner', 'admin'))
-             AND NOT (? = 'admin' AND target.role = 'owner')
-             AND (target.role <> 'owner' OR (
-               SELECT COUNT(*) FROM member AS owner
-               JOIN membership_states AS owner_state ON owner_state.member_id = owner.id
-               WHERE owner.organization_id = target.organization_id
-                 AND owner.role = 'owner' AND owner_state.status = 'active'
-                 AND owner_state.organization_id = owner.organization_id
-                 AND owner_state.user_id = owner.user_id
-                 AND ${OWNER_ACCOUNT_ACTIVE}
-             ) > 1)`,
-        )
-        .bind(
-          snapshot.targetMemberId,
-          request.organizationId,
-          snapshot.targetMembership.userId,
-          snapshot.targetRole,
-          snapshot.targetStateVersion,
-          ...commonBindings(request, nowEpochMs, auth, snapshot),
-          request.actorUserId,
-          snapshot.actorRole,
-          snapshot.actorRole,
-        ),
+      prepareSql(
+        database,
+        sql`DELETE FROM member AS target
+         WHERE target.id = ${snapshot.targetMemberId} AND target.organization_id = ${request.organizationId} AND target.user_id = ${snapshot.targetMembership.userId}
+           AND target.role = ${snapshot.targetRole}
+           AND EXISTS (
+             SELECT 1 FROM membership_states AS target_state
+             WHERE target_state.member_id = target.id
+               AND target_state.organization_id = target.organization_id
+               AND target_state.user_id = target.user_id
+               AND target_state.status = 'active' AND target_state.version = ${snapshot.targetStateVersion}
+           )
+           AND ${authorizationIsUnchanged(actor, [snapshot.actorRole])}
+           AND ${TARGET_IS_NOT_DUPLICATED}
+           AND (target.user_id = ${request.actorUserId} OR ${snapshot.actorRole} IN ('owner', 'admin'))
+           AND NOT (${snapshot.actorRole} = 'admin' AND target.role = 'owner')
+           AND (target.role <> 'owner' OR (
+             SELECT COUNT(*) FROM member AS owner
+             JOIN membership_states AS owner_state ON owner_state.member_id = owner.id
+             WHERE owner.organization_id = target.organization_id
+               AND owner.role = 'owner' AND owner_state.status = 'active'
+               AND owner_state.organization_id = owner.organization_id
+               AND owner_state.user_id = owner.user_id
+               AND ${OWNER_ACCOUNT_ACTIVE}
+           ) > 1)`,
+      ),
       database
         .prepare("INSERT INTO tenant_transaction_guards (id, assertion) VALUES (?, changes())")
         .bind(guardId),
-      sessionGuardStatement(database, guardId, request, nowEpochMs, auth),
+      sessionGuardStatement(database, guardId, actor),
       database
         .prepare(
           `INSERT INTO membership_events

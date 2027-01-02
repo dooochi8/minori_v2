@@ -739,6 +739,10 @@
 | 2027-01-02 | HIRANO-836 | late-event-misattributed | drive で、ブラウザを閉じたあとに届いた reject を、次のシナリオの失敗にするか、合間に届くとプロセスごと止める形だった（Opus のレビュー、同じ Playwright で再現）。AsyncLocalStorage で元のシナリオを見分け、名前と理由を出して終了コードを 1 にする。`tests/drive-rejections.test.mjs` が、見分けを外すと落ちる。止めるのは drive の待つ側のない失敗だけで、#418 のコンソールエラーは対象外 | ルール化 HIRANO-836 |
 | 2027-01-02 | HIRANO-836 | failure-exit-code-lost | drive の打ち切りのタイマーが `unref()` で、ブラウザを閉じてから止まるシナリオだと、打ち切る前に終了コード 0 で終わった。`app-store-screenshots.mjs` は、先に入った終了コード 1 を最後の代入で 0 に戻す形だった（Opus の2回目のレビュー、前者は同じ Playwright で再現）。タイマーは結果を書くときに消し、終了コードは失敗の時だけ 1 を入れる。前者は `unref()` に戻すと試験が落ちる | 記録 |
 | 2027-01-02 | HIRANO-836 | abandoned-work-runs-on | drive で打ち切ったシナリオの残りの処理が、次のシナリオの実行中に D1 へ書き込めて、くり返しの処理だと全体が終わらなかった（Opus の2回目のレビュー、同じ Playwright で再現）。終わったシナリオからの `seed` と D1 の補助を断り、打ち切りがあった回は後始末のあとでプロセスを終える。どちらも外すと試験が落ちる | 記録 |
+| 2027-01-02 | HIRANO-924 | vacuous-test | 認可の照合を1つの部品にまとめたら、Session の id の条件が2か所に分かれ、一致を見る側だけを外しても差し込みの試験が通った。ほかの Session も同じ期限に書き換える試験だったため（Opus のレビュー）。操作中の Session だけを作り直す形にし、版を進めない降格、対象者の所属の重複、書き込みの途中での Session の作り直しも足した。条件を1つずつ外したコードは、直す前の試験を通り、直した試験で落ちる（外したコードで、修正前に失敗・修正後に通過を確認） | ルール化待ち HIRANO-767 |
+| 2027-01-02 | HIRANO-924 | guard-misses-equivalent-forms | 認可の照合の写しを見つける検査が、小文字の SQL と `JOIN session` の後の表名のない列を通した（thermos 2本と Opus のレビュー）。悪例に足して見つける形にし、版の一致だけの写しなど残る見ない形を docs/verification.md に書いた | ルール化 HIRANO-924 |
+| 2027-01-02 | HIRANO-924 | docs-claims-unverified-behavior | 認可の照合の部品を使う所の一覧に、下書きと共有・書き出し・保持期間がなく、条件を変えたときに効く範囲を狭く読めた（thermos の保守性と Opus のレビュー）。呼び出し元をたどって書き直した | ルール化待ち HIRANO-724 |
+| 2027-01-02 | HIRANO-924 | duplicated-ast-helpers | 写しを止める検査の試験が、隣の `tests/session-activity-equality.test.mjs` の行番号の計算とソースの読み取りを写していた（thermos の保守性のレビュー）。`tests/helpers/api-source-patterns.mjs` に1つにした | 文章のみ: 重複の検査はルートの試験のファイルの中を見ない |
 
 ## 集計できていない範囲
 
