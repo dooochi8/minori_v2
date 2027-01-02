@@ -1,7 +1,10 @@
 import { MAX_PNG_BYTES, isRecord } from "@minori/contracts";
 
+import { prepareSql, sql } from "../retention/sql.js";
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import { authorizationIsUnchanged, type AuthorizationSnapshot } from "../tenancy/authorization-snapshot.js";
 import {
+  TENANT_ROLES,
   authorizeTenantAccess,
   type AuthorizationContext,
 } from "../tenancy/policy.js";
@@ -118,19 +121,6 @@ interface AuthRow {
   readonly membership_role: string | null;
   readonly membership_status: string | null;
   readonly membership_state_version: number | null;
-}
-
-interface AuthorizationSnapshot {
-  readonly sessionId: string;
-  readonly actorUserId: string;
-  readonly organizationId: string;
-  readonly nowEpochMs: number;
-  readonly sessionExpiresAt: number;
-  readonly sessionCreatedAt: number;
-  readonly userStateVersion: number;
-  readonly organizationStateVersion: number;
-  readonly memberId: string;
-  readonly membershipStateVersion: number;
 }
 
 interface FileRow {
@@ -520,7 +510,7 @@ async function authorizeActor(
   if (!decision.allowed) throw new FileLifecycleError("access_denied");
   return Object.freeze({
     sessionId: request.sessionId,
-    actorUserId: request.actorUserId,
+    userId: request.actorUserId,
     organizationId: request.organizationId,
     nowEpochMs: request.nowEpochMs,
     sessionExpiresAt: row.session_expires_at,
@@ -547,66 +537,12 @@ function authorizationGuardAssertion(
   guardId: string,
   snapshot: AuthorizationSnapshot,
 ): D1PreparedStatement {
-  return database
-    .prepare(
-      `UPDATE private_file_lifecycle_guards
-       SET assertion = CASE WHEN assertion = 1 AND changes() = 1 AND EXISTS (
-         SELECT 1
-         FROM session
-         JOIN user ON user.id = session.user_id
-         JOIN user_account_states AS user_state ON user_state.user_id = user.id
-         JOIN organization_states AS organization_state
-           ON organization_state.organization_id = ?9
-         JOIN member ON member.id = ?11
-         JOIN membership_states AS membership_state
-           ON membership_state.member_id = member.id
-         WHERE session.id = ?1
-           AND session.user_id = ?2
-           AND session.expires_at = ?3
-           AND session.created_at = ?4
-           AND session.expires_at > ?5
-           AND session.created_at > ?6
-           AND session.updated_at > ?7
-           AND user.email_verified = 1
-           AND user_state.status = 'active'
-           AND typeof(user_state.version) = 'integer'
-           AND user_state.version = ?8
-           AND organization_state.status = 'active'
-           AND typeof(organization_state.version) = 'integer'
-           AND organization_state.version = ?10
-           AND member.organization_id = ?9
-           AND member.user_id = ?2
-           AND member.role IN ('owner', 'admin', 'member')
-           AND membership_state.organization_id = member.organization_id
-           AND membership_state.user_id = member.user_id
-           AND membership_state.status = 'active'
-           AND typeof(membership_state.version) = 'integer'
-           AND membership_state.version = ?12
-           AND (SELECT COUNT(*)
-                  FROM member AS duplicate_member
-                 WHERE duplicate_member.organization_id = ?9
-                   AND duplicate_member.user_id = ?2) = 1
-           AND (SELECT COUNT(*)
-                  FROM membership_states AS duplicate_state
-                 WHERE duplicate_state.member_id = member.id) = 1
-       ) THEN 1 ELSE 0 END
-       WHERE id = ?13`,
-    )
-    .bind(
-      snapshot.sessionId,
-      snapshot.actorUserId,
-      snapshot.sessionExpiresAt,
-      snapshot.sessionCreatedAt,
-      snapshot.nowEpochMs,
-      snapshot.nowEpochMs - SESSION_ABSOLUTE_MS,
-      snapshot.nowEpochMs - SESSION_IDLE_MS,
-      snapshot.userStateVersion,
-      snapshot.organizationId,
-      snapshot.organizationStateVersion,
-      snapshot.memberId,
-      snapshot.membershipStateVersion,
-      guardId,
-    );
+  return prepareSql(
+    database,
+    sql`UPDATE private_file_lifecycle_guards
+      SET assertion = CASE WHEN assertion = 1 AND changes() = 1 AND ${authorizationIsUnchanged(snapshot, TENANT_ROLES)} THEN 1 ELSE 0 END
+      WHERE id = ${guardId}`,
+  );
 }
 
 function lifecycleReceipt(row: DeletionRow, replayed: boolean): FileDeletionReceipt {

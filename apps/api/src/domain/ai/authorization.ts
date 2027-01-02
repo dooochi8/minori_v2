@@ -1,4 +1,5 @@
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from "../session-deadlines.js";
+import type { AuthorizationSnapshot } from "../tenancy/authorization-snapshot.js";
 
 const IDENTIFIER_MAX_LENGTH = 128;
 const TENANT_ROLES = new Set(["owner", "admin", "member"]);
@@ -10,14 +11,7 @@ export interface AiAuthorizationRequest {
   readonly nowEpochMs: number;
 }
 
-export interface AiAuthorizationSnapshot extends AiAuthorizationRequest {
-  readonly sessionExpiresAt: number;
-  readonly sessionCreatedAt: number;
-  readonly userStateVersion: number;
-  readonly organizationStateVersion: number;
-  readonly memberId: string;
-  readonly membershipStateVersion: number;
-}
+export type AiAuthorizationSnapshot = AuthorizationSnapshot;
 
 export type AiAuthorizationResult =
   | Readonly<{ ok: true; snapshot: AiAuthorizationSnapshot }>

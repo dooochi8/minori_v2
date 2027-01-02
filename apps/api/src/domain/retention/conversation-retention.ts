@@ -15,7 +15,7 @@ import {
 
 import { readAiAuthorizationSnapshot, type AiAuthorizationSnapshot } from "../ai/authorization.js";
 import { authorizationGuardStatement } from "../ai/persistence-private.js";
-import { isAuthorizationGuardFailure } from "../tenancy/guarded-commit.js";
+import { tenantGuardStatement, isAuthorizationGuardFailure } from "../tenancy/guarded-commit.js";
 import { identifier, joinSql, prepareSql, sql, type SqlFragment, type SqlValue } from "./sql.js";
 import { retentionExpiryFromCreatedAt } from "./visibility.js";
 import { describeError } from "../../platform/failure.js";
@@ -410,7 +410,7 @@ export class ConversationRetentionService {
   private assertion(predicate: SqlFragment): D1PreparedStatement[] {
     const id = crypto.randomUUID();
     return [
-      prepareSql(this.database, sql`INSERT INTO tenant_transaction_guards (id, assertion) SELECT ${id}, CASE WHEN ${predicate} THEN 1 ELSE 0 END`),
+      tenantGuardStatement(this.database, id, predicate),
       this.database.prepare("DELETE FROM tenant_transaction_guards WHERE id = ?").bind(id),
     ];
   }
