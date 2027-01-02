@@ -39,7 +39,7 @@ const RUN = { runId: "run-1", organizationId: "org-1", userId: "user-1", feature
 function panel(featureId, state, generating = false) {
   const generation = { state, busy: generating, generating, submittedHere: state.kind === "submitting", runId: state.kind === "ready" ? state.run.runId : null, refresh: () => undefined };
   const container = document.createElement("div");
-  return { container, element: createElement(MemoryRouter, null, createElement(ImageGenerationResultPanel, { featureId, generation })) };
+  return { container, element: createElement(MemoryRouter, null, createElement(ImageGenerationResultPanel, { featureId, organizationId: RUN.organizationId, generation })) };
 }
 
 async function render(featureId, state, generating) {

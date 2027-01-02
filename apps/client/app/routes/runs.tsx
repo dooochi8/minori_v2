@@ -5,10 +5,12 @@ import { useState } from "react";
 import { AppFrame, SessionEntry } from "../app-shell";
 import { useSession } from "../app-shell-hooks";
 import { useGardens } from "../garden-hooks";
+import { selectedGarden } from "../garden-model";
 import { GardenSelector } from "../garden-selector";
 import { AiResultMessage } from "../ai-results/components";
 import { FeatureCarousel } from "../ai-results/feature-carousel";
 import { FilteredHistory, HistoryFilterControls, useHistoryFilters } from "../ai-results/history-filters";
+import { useHistoryGarden } from "../ai-results/history-garden";
 import { useAiRunHistory } from "../ai-results/hooks";
 import { historyErrorTitle } from "../ai-results/labels";
 import { TERMS_CONSENT_REQUIRED_COPY } from "../consent/required-copy.js";
@@ -29,7 +31,8 @@ export default function Runs() {
     identityKey: session.state.kind === "authenticated" ? session.state.session.user.id : "",
     onUnauthorized: session.refresh,
   });
-  const selectedGardenId = gardens.state.kind === "ready" ? gardens.state.selectedGardenId : "";
+  const { gardenState, notMember, chooseGarden } = useHistoryGarden(gardens);
+  const garden = selectedGarden(gardenState);
   const userId = session.state.kind === "authenticated" ? session.state.session.user.id : "";
   if (session.state.kind !== "authenticated") {
     return <SessionEntry {...session} />;
@@ -39,7 +42,7 @@ export default function Runs() {
     <AppFrame
       active="runs"
       user={session.state.session.user}
-      gardenState={gardens.state}
+      gardenState={gardenState}
       onUserAction={session.recordActivity}
     >
       <div className="ai-results-page">
@@ -51,20 +54,25 @@ export default function Runs() {
         </header>
 
         <div className="ai-results-context">
-          <GardenSelector state={gardens.state} onSelect={gardens.choose} onRetry={gardens.refresh} />
+          <GardenSelector state={gardenState} onSelect={chooseGarden} onRetry={gardens.refresh} />
+          {garden !== undefined && notMember ? (
+            <AiResultMessage title="開こうとした園のAI結果は表示できません">
+              現在所属している園の結果だけを表示できます。下に出しているのは「{garden.name}」の結果です。
+            </AiResultMessage>
+          ) : null}
         </div>
 
-        {gardens.state.kind === "ready" ? (
+        {garden !== undefined ? (
           <>
             <RunsHistory
-              key={JSON.stringify([userId, selectedGardenId])}
-              organizationId={selectedGardenId}
+              key={JSON.stringify([userId, garden.id])}
+              organizationId={garden.id}
               userId={userId}
               onUnauthorized={session.refresh}
             />
             <ExportPanel
-              key={JSON.stringify(["export", userId, selectedGardenId])}
-              organizationId={selectedGardenId}
+              key={JSON.stringify(["export", userId, garden.id])}
+              organizationId={garden.id}
               scope="own_history"
               title="自分の履歴を書き出す"
               description="この園であなたが実行したAIの結果、下書き、自分が共有した内容をファイルに保存します。保持期限が切れたものは含まれません。"

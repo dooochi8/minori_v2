@@ -568,6 +568,38 @@
           ".home { border-radius: var(--radius-card); }"
         ]
       }
+    },
+    {
+      "id": "history-link-without-garden",
+      "pattern": "[\"'`]/runs[\"'`?#]",
+      "include": [
+        "apps/client/app/**/*.tsx",
+        "apps/client/app/**/*.ts"
+      ],
+      "allow": [
+        "apps/client/app/ai-results/paths.ts",
+        "apps/client/app/ai-results/history-garden.ts",
+        "apps/client/app/app-navigation.ts"
+      ],
+      "message": "AI結果の履歴の \"/runs\" を直接書かない。園の指定がないと、表示している園ではなく選んでいる園の履歴が開く（HIRANO-973）。apps/client/app/ai-results/paths.ts の aiRunHistoryPath(園のID) を使い、園が決まらない画面では history-garden.ts の useHistoryPath(表示中の園の状態) を使う。 app-navigation.ts の \"/runs\" はナビの項目の並びの元で、app-shell.tsx が表示中の園の行き先に差し替える。",
+      "examples": {
+        "bad": [
+          "<Link to=\"/runs\">すべて見る</Link>",
+          "<Link to={`/runs?organizationId=${id}`}>",
+          "navigate(\"/runs\");",
+          "<Link to={known ? \"/runs\" : path}>",
+          "<Link to={{ pathname: \"/runs\" }}>",
+          "const HISTORY = \"/runs\";",
+          "<RunDetailHeading historyPath=\"/runs\" />"
+        ],
+        "good": [
+          "<Link to={aiRunHistoryPath(organizationId)}>",
+          "<Link to={aiRunDetailPath(run.runId, run.organizationId)}>",
+          "<Link to=\"/shared\">",
+          "route(\"runs\", \"routes/runs.tsx\"),",
+          "const run = `/runs/${runId}`;"
+        ]
+      }
     }
   ],
   "mistakeKeyAliases": {

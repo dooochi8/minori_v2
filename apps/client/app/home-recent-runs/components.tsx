@@ -5,7 +5,7 @@ import { ScreenLink } from "../screen-transition";
 
 import { featureLabel, runStateChip } from "../ai-results/labels";
 import { formatAiRunUpdatedAt, type AiRunHistoryItem } from "../ai-results/model";
-import { aiRunDetailPath } from "../ai-results/paths";
+import { aiRunDetailPath, aiRunHistoryPath } from "../ai-results/paths";
 import type { HomeHistoryView } from "../home-history";
 import { LineIcon, featureIconName } from "../line-icon";
 import { SkippedRowsNote } from "../skipped-rows-note";
@@ -30,16 +30,16 @@ export function homeRecentRunsView(history: HomeHistoryView): HomeRecentRunsView
   return items.length === 0 && skipped === 0 ? { kind: "empty" } : { kind: "ready", items, skipped };
 }
 
-export function HomeRecentRuns({ history, onRetry }: { readonly history: HomeHistoryView; readonly onRetry: () => void }) {
-  return <HomeRecentRunsPanel view={homeRecentRunsView(history)} onRetry={onRetry} />;
+export function HomeRecentRuns({ organizationId, history, onRetry }: { readonly organizationId: string; readonly history: HomeHistoryView; readonly onRetry: () => void }) {
+  return <HomeRecentRunsPanel organizationId={organizationId} view={homeRecentRunsView(history)} onRetry={onRetry} />;
 }
 
-export function HomeRecentRunsPanel({ view, onRetry }: { readonly view: HomeRecentRunsView; readonly onRetry: () => void }) {
+export function HomeRecentRunsPanel({ organizationId, view, onRetry }: { readonly organizationId: string; readonly view: HomeRecentRunsView; readonly onRetry: () => void }) {
   return (
     <section className="card home-recent" aria-labelledby="home-recent-title">
       <div className="home-recent__heading">
         <h2 id="home-recent-title">最近のAI結果</h2>
-        <Link className="home-recent__all" to="/runs" aria-label="AI結果をすべて見る">すべて見る</Link>
+        <Link className="home-recent__all" to={aiRunHistoryPath(organizationId)} aria-label="AI結果をすべて見る">すべて見る</Link>
       </div>
       <p className="sr-only" role="status">{view.kind === "loading" ? "履歴を読み込んでいます…" : ""}</p>
       {view.kind === "loading" ? (

@@ -444,7 +444,7 @@ export function MailComposeForm({
     }
   }
 
-  if (accessRevoked) return <section><h2>利用権限を確認できません</h2><RefusedRunGuide handling="erase_and_close" onStartOver={startOver}><button className="compose-copy" type="button" onClick={onRefreshGardens}>園情報を再確認する</button></RefusedRunGuide></section>;
+  if (accessRevoked) return <section><h2>利用権限を確認できません</h2><RefusedRunGuide handling="erase_and_close" organizationId={gardenState.selectedGardenId} onStartOver={startOver}><button className="compose-copy" type="button" onClick={onRefreshGardens}>園情報を再確認する</button></RefusedRunGuide></section>;
 
   const copiedField = copyState?.scope === copyScope && copyState.value.kind === "success" ? copyState.value.field : null;
 
@@ -554,7 +554,7 @@ export function MailComposeForm({
 
         {!generation.busy && editorCanSwitch && keptEditTargets !== null ? <MailKeptEditsNav targets={keptEditTargets} search={searchParams.toString()} /> : null}
 
-        {refusedRun === null ? null : <RefusedRunGuide handling={refusedRun} onStartOver={startOver} />}
+        {refusedRun === null ? null : <RefusedRunGuide handling={refusedRun} organizationId={gardenState.selectedGardenId} onStartOver={startOver} />}
 
         {hasSource && manualActive ? (
           <MailSourcePanel

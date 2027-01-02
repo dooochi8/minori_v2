@@ -119,7 +119,7 @@ export function ImageComposeForm<Field extends string>({
             canGenerate={canGenerate}
           />
         </form>
-        <ImageGenerationResultPanel featureId={featureId} generation={generation} />
+        <ImageGenerationResultPanel featureId={featureId} organizationId={gardenState.selectedGardenId} generation={generation} />
       </div>
       <ComposeLeaveDialog {...imageLeaveDialogCopy[featureId]} destination={navigation.pending} onStay={navigation.stay} onLeave={navigation.leave} />
     </>
